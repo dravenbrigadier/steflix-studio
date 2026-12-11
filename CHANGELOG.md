@@ -2,6 +2,11 @@
 
 🇮🇹 Le voci sono in italiano, con un riassunto in inglese. · 🇬🇧 Entries are in Italian with an English summary.
 
+## 1.0.4
+
+- **Sincronizzazione automatica dell'audio** nel Multiplexer: il pulsante 🎯 confronta la traccia da allineare con una traccia di riferimento (musica ed effetti, quindi funziona anche tra lingue diverse) in tre punti del film e imposta da solo ritardo e, per le fonti PAL/24 fps, il ridimensionamento del tempo. Indica l'affidabilità e si può annullare. *Automatic audio sync in the Multiplexer: delay and PAL/24 fps speed detection, with reliability and undo.*
+- Traduzioni: anche i suggerimenti dentro i campi. *Field hints are translated too.*
+
 ## 1.0.3
 
 - **Interfaccia in inglese**: si sceglie tra italiano e inglese in *Impostazioni* o con il selettore IT/EN in basso a sinistra. Il programma parte in italiano; la scelta viene ricordata. Sono tradotti anche i messaggi del motore (errori, anomalie, avvisi); i registri tecnici restano invariati. *English interface: switch between Italian and English in Settings or with the IT/EN switch; starts in Italian, choice remembered.*

@@ -101,8 +101,11 @@ function i18nTextNode(n) {
   }
 }
 
+// per gli attributi (suggerimenti nei campi, descrizioni) si saltano solo registri e zone escluse
+const I18N_SKIP_ATTR = '.live-log, pre, script, style, [data-noi18n]';
+
 function i18nElement(el) {
-  if (el.closest && el.closest(I18N_SKIP)) return;
+  if (el.closest && el.closest(I18N_SKIP_ATTR)) return;
   // titoli di pagina con parole spezzate dal colore ("Impo<span>stazioni</span>")
   if (el.classList && el.classList.contains('ptitle') && !el.__itHtml) {
     const en = I18N.titles.get(el.innerHTML.trim());

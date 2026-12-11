@@ -6,6 +6,7 @@ pub mod media;
 pub mod mux;
 pub mod project;
 pub mod queue;
+pub mod sync;
 pub mod templates;
 pub mod tools;
 pub mod updater;

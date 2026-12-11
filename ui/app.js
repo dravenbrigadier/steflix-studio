@@ -1499,6 +1499,33 @@ const ACTIONS = {
   async jobRemove(a) { await invoke('queue_remove', { id: +a.dataset.id }); },
   async jobReset(a) { await invoke('queue_reset', { id: +a.dataset.id }); },
   async jobOpen(a) { const j = S.jobs.find((x) => x.id === +a.dataset.id); if (j) await invoke('open_path', { path: j.project.output, select: true }); },
+  async muxSync(a) {
+    const key = a.dataset.k;
+    const x = muxTrack(key); if (!x) return;
+    const ref = $('#mxSyncRef')?.value; if (!ref) return;
+    const [rf, rid] = ref.split(':').map(Number);
+    M.sync = { key, ref, running: true, percent: 0, message: 'Preparazione…' };
+    const pr = () => { const el = $('#mxProps'); if (el) el.innerHTML = muxPropsHtml(); };
+    pr();
+    try {
+      const res = await invoke('mux_autosync', { reference: muxSyncTrack(rf, rid), target: muxSyncTrack(x.f, x.t.id) });
+      M.sync.prev = { delay_ms: x.t.delay_ms || 0, stretch: x.t.stretch || '' };
+      x.t.delay_ms = res.delay_ms;
+      x.t.stretch = res.stretch || '';
+      M.sync.result = res;
+      toast(`🎯 Ritardo ${res.delay_ms > 0 ? '+' : ''}${res.delay_ms} ms applicato (affidabilità ${res.level})`, res.level === 'bassa' ? 'err' : 'ok');
+    } catch (e) {
+      M.sync.error = errMsg(e);
+    } finally {
+      M.sync.running = false;
+      renderPage();
+    }
+  },
+  muxSyncUndo(a) {
+    const x = muxTrack(a.dataset.k); if (!x || !M.sync?.prev) return;
+    x.t.delay_ms = M.sync.prev.delay_ms; x.t.stretch = M.sync.prev.stretch;
+    M.sync = null; renderPage();
+  },
   async muxAddFiles() {
     const r = await dlgOpen({ multiple: true, title: 'File da unire', filters: [{ name: 'Video, audio e sottotitoli', extensions: ['mkv', 'mka', 'mks', 'mp4', 'm4v', 'm4a', 'mov', 'm2ts', 'mts', 'ts', 'avi', 'webm', 'ac3', 'eac3', 'dts', 'thd', 'flac', 'aac', 'mp3', 'opus', 'wav', 'srt', 'ass', 'ssa', 'sup', 'idx', 'vtt', 'h264', 'h265', 'hevc', 'avc'] }, { name: 'Tutti i file', extensions: ['*'] }] });
     if (!r) return;
@@ -1686,7 +1713,7 @@ $('#tplSelect').addEventListener('change', async (e) => {
 
 // ─────────────────────────── multiplexer (mkvmerge) ───────────────────────────
 
-const M = { job: null, sel: '', preview: null, editId: null, loading: 0 };
+const M = { job: null, sel: '', preview: null, editId: null, loading: 0, sync: null };
 function muxEmpty() { return { sources: [], order: [], output: '', title: '', chapters_file: '', chapter_language: '', attachments: [], split: '', split_value: '', extra: '' }; }
 const MUX_COLORS = ['#00f0ff', '#ff2bd6', '#39ff9c', '#ffb547', '#8b5cff', '#ff4d7a'];
 const muxLetter = (i) => String.fromCharCode(65 + (i % 26));
@@ -1775,6 +1802,7 @@ function muxPropsHtml() {
   const chk = (k, l) => `<label class="inline mx-flag"><input type="checkbox" data-mx="${P}.${k}" ${t[k] ? 'checked' : ''}> ${l}</label>`;
   return `<div class="mx-props-h">${muxBadge(f)} <b>${KIND_LBL[t.kind]} · ${esc(t.codec)}</b> <span class="muted">ID ${t.id} · ${esc(t.codec_id)} · originale: ${esc(t.orig_language)}${t.orig_name ? ' «' + esc(t.orig_name) + '»' : ''}</span></div>
     <div class="mx-flags">${chk('enabled', 'Traccia abilitata')}${chk('hearing_impaired', 'Non udenti')}${chk('visual_impaired', 'Ipovedenti')}${chk('text_descriptions', 'Descrizione testo')}${chk('original', 'Lingua originale')}${chk('commentary', 'Commento')}</div>
+    ${t.kind === 'audio' ? muxSyncHtml(f, t) : ''}
     <div class="grid g3" style="margin-top:10px">
       ${field('Ritardo (ms)', `<input type="number" data-mx="${P}.delay_ms" data-t="int" value="${t.delay_ms || 0}"><span class="hint">positivo = la traccia parte dopo, negativo = prima</span>`)}
       ${field('Ridimensionamento tempo', `<input data-mx="${P}.stretch" value="${esc(t.stretch)}" placeholder="es. 25/23.976"><span class="hint">per audio PAL↔film; vuoto = nessuno</span>`)}
@@ -1785,6 +1813,56 @@ function muxPropsHtml() {
       ${field('Ritaglio (sin,alto,des,basso)', `<input data-mx="${P}.crop" value="${esc(t.crop)}" placeholder="es. 0,140,0,140"><span class="hint">indicato al lettore, non ricodifica</span>`)}` : ''}
     </div>`;
 }
+
+
+// ── sincronizzazione automatica dell'audio ──
+/// tracce audio di riferimento possibili: quelle degli altri file (non accodati); prima quelle del file del video scelto
+function muxSyncRefs(f) {
+  const j = M.job, out = [];
+  const vf = j.sources.findIndex((s) => !s.append && s.tracks.some((t) => t.kind === 'video' && t.copy));
+  j.sources.forEach((s, i) => {
+    if (i === f || s.append) return;
+    s.tracks.filter((t) => t.kind === 'audio').forEach((t) => out.push({ key: i + ':' + t.id, f: i, t, video: i === vf }));
+  });
+  out.sort((a, b) => (b.video - a.video) || (b.t.copy - a.t.copy) || (a.f - b.f));
+  return out;
+}
+function muxSyncTrack(f, id) {
+  const s = M.job.sources[f];
+  const audio = s.tracks.filter((t) => t.kind === 'audio');
+  return { path: s.path, audio_index: Math.max(0, audio.findIndex((t) => t.id === id)), duration: s.duration || 0 };
+}
+function muxSyncHtml(f, t) {
+  const key = f + ':' + t.id;
+  const refs = muxSyncRefs(f);
+  const st = M.sync && M.sync.key === key ? M.sync : null;
+  if (!refs.length) return `<div class="mx-sync"><b>🎯 Sincronizzazione automatica</b> <span class="muted">· serve un altro file con una traccia audio da usare come riferimento.</span></div>`;
+  const refSel = (st && st.ref) || refs[0].key;
+  const res = st && st.result;
+  const lvl = res ? { alta: 'g', media: 'a', bassa: 'r' }[res.level] || '' : '';
+  return `<div class="mx-sync">
+    <div class="mx-sync-h"><b>🎯 Sincronizzazione automatica</b>
+      <span class="muted">confronta musica ed effetti con una traccia di riferimento e calcola ritardo e velocità</span></div>
+    <div class="inline" style="gap:8px;margin-top:8px;flex-wrap:wrap">
+      <label class="muted" style="font-size:12px">Riferimento</label>
+      <select id="mxSyncRef" data-noi18n-value ${st && st.running ? 'disabled' : ''}>${refs.map((r) => `<option value="${r.key}" ${r.key === refSel ? 'selected' : ''}>${muxLetter(r.f)} · ID ${r.t.id} · ${esc(r.t.language)} · ${esc(r.t.codec)}${r.t.name ? ' · ' + esc(r.t.name) : ''}${r.video ? ' ★' : ''}</option>`).join('')}</select>
+      <button class="btn sm neon" data-act="muxSync" data-k="${key}" ${st && st.running ? 'disabled' : ''}>${st && st.running ? '⟳ Analisi…' : '🎯 Sincronizza automaticamente'}</button>
+      ${res && st.prev ? `<button class="btn sm ghost" data-act="muxSyncUndo" data-k="${key}">↺ Annulla</button>` : ''}
+    </div>
+    ${st && st.running ? `<div class="upd-prog" style="margin-top:8px"><div class="bar" style="flex-basis:220px"><i style="width:${Math.max(3, st.percent || 0)}%"></i></div><span>${esc(st.message || '')}</span></div>` : ''}
+    ${st && st.error ? `<div class="err-line" style="margin:8px 0 0">✕ ${esc(st.error)}</div>` : ''}
+    ${res ? `<div class="mx-sync-res">
+      <div>✔ Ritardo applicato: <b class="mono">${res.delay_ms > 0 ? '+' : ''}${res.delay_ms} ms</b>${res.stretch ? ` · ridimensionamento tempo <b class="mono">${esc(res.stretch)}</b>` : ''} · affidabilità <span class="chip ${lvl}">${esc(res.level)}</span></div>
+      ${res.note ? `<div class="muted" style="margin-top:3px">${esc(res.note)}</div>` : ''}
+      <div class="mx-sync-pts">${res.points.map((p) => `<span class="${p.ok ? '' : 'off'}">${fmtDur(p.at)} → ${p.ok ? (p.offset_ms > 0 ? '+' : '') + Math.round(p.offset_ms) + ' ms' : '—'}</span>`).join('')}</div>
+    </div>` : ''}
+  </div>`;
+}
+listen('muxsync', (ev) => {
+  if (!M.sync || !M.sync.running) return;
+  M.sync.percent = ev.payload.percent; M.sync.message = ev.payload.message;
+  const pr = $('#mxProps'); if (pr && S.tab === 'mux') pr.innerHTML = muxPropsHtml();
+});
 
 function pgMux() {
   M.job = M.job || muxEmpty();

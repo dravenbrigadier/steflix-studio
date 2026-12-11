@@ -382,6 +382,18 @@ fn mux_preview(state: State<'_, AppState>, job: engine::mux::MuxJob) -> MuxPrevi
     }
 }
 
+#[tauri::command]
+async fn mux_autosync(app: tauri::AppHandle, state: State<'_, AppState>, reference: engine::sync::SyncTrack, target: engine::sync::SyncTrack) -> Result<engine::sync::SyncResult, String> {
+    let s = state.settings();
+    blocking(move || {
+        let emit = |p: engine::sync::SyncProgress| {
+            let _ = app.emit("muxsync", p);
+        };
+        engine::sync::analyze(&s, &reference, &target, &emit)
+    })
+    .await
+}
+
 // ───────────── aggiornamento del programma ─────────────
 
 #[tauri::command]
@@ -533,6 +545,7 @@ fn main() {
             file_exists,
             mux_identify,
             mux_preview,
+            mux_autosync,
             app_update_check,
             app_update_install,
             app_restart,

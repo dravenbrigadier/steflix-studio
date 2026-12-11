@@ -152,6 +152,7 @@ The application builds the command lines, runs them in a queue, reads the progre
   - Language and name.
   - Every flag: default, forced, enabled, hearing impaired, visually impaired, commentary, original language…
   - **Delay in ms** and time stretching (PAL ↔ film).
+- **🎯 Automatic audio sync**: compares the music and effects of the track to align with a reference track at three points of the movie. It computes the delay by itself and recognises sources running at a different speed (PAL 25 fps, 24 fps), setting the time stretch too. It works across different languages and tells you how reliable the result is.
 - File options:
   - Chapters, tags and attachments for each source file.
   - External chapter files.
@@ -252,7 +253,6 @@ profiles/              Steflix 4K and Steflix 1080p profiles
 
 ## Roadmap
 
-- [ ] Automatic audio sync in the Multiplexer, to estimate the delay between two sources.
 - [ ] More ready-made profiles, for example TV series and 4K HDR → 4K.
 
 Published versions are described in [CHANGELOG.md](CHANGELOG.md).

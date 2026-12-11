@@ -137,6 +137,7 @@ Il programma costruisce le righe di comando, le esegue in coda, legge l'avanzame
 ### Multiplexer (mkvmerge)
 - Come la GUI di MKVToolNix: unisce in un MKV tracce prese da **file diversi senza ricodificare**. Esempio: il video migliore da una fonte e l'audio italiano da un'altra.
 - Selezione e **ordine delle tracce**, lingua, nome, tutti i flag (predefinita, forzata, abilitata, non udenti, ipovedenti, commento, lingua originale…), **ritardo in ms** e correzione dei tempi (PAL ↔ film).
+- **🎯 Sincronizzazione automatica dell'audio**: confronta musica ed effetti della traccia da allineare con quelli di una traccia di riferimento in tre punti del film. Calcola da solo il ritardo e riconosce le fonti a velocità diversa (PAL 25 fps, 24 fps), impostando anche il ridimensionamento del tempo. Funziona anche tra lingue diverse e indica quanto è affidabile il risultato.
 - Capitoli, tag e allegati per file, capitoli esterni, divisione per dimensione/durata/capitoli, accodamento di più parti (CD1 + CD2).
 - Avvisi prima di partire (durate diverse tra i file, più tracce predefinite, lingue mancanti). I lavori passano dalla coda e il file finale viene controllato.
 
@@ -230,7 +231,6 @@ profiles/              profili Steflix 4K e Steflix 1080p
 
 ## In programma
 
-- [ ] Sincronizzazione automatica dell'audio nel Multiplexer, per stimare il ritardo tra due fonti.
 - [ ] Altri profili pronti, ad esempio serie TV e 4K HDR → 4K.
 
 Le versioni pubblicate sono descritte in [CHANGELOG.md](CHANGELOG.md).

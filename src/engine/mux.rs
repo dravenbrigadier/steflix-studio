@@ -414,7 +414,7 @@ pub fn warnings(job: &MuxJob) -> Vec<String> {
             if mx - mn > 1.0 {
                 let list: Vec<String> = used.iter().map(|(i, s)| format!("{} {}", letter(*i), hms(s.duration))).collect();
                 w.push(format!(
-                    "Le durate dei file sono diverse ({}): possono essere versioni diverse del film (tagli, PAL/NTSC). Controlla la sincronia e, se serve, imposta un ritardo (ms) sulle tracce.",
+                    "Le durate dei file sono diverse ({}): possono essere versioni diverse del film (tagli, PAL/NTSC). Controlla la sincronia: clicca la traccia audio e usa 🎯 Sincronizza automaticamente, oppure imposta un ritardo (ms) a mano.",
                     list.join(", ")
                 ));
             }

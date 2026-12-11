@@ -401,3 +401,11 @@ table.t td.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12p
 .lang-sw { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
 .lang-sw button { background: transparent; border: 0; color: var(--mute); font: 600 10.5px var(--mono); padding: 2px 7px; cursor: pointer; }
 .lang-sw button.on { background: rgba(0, 240, 255, .15); color: var(--cyan); }
+
+/* ─── sincronizzazione automatica (Multiplexer) ─── */
+.mx-sync { margin-top: 12px; padding: 10px 12px; border: 1px solid rgba(255, 43, 214, .35); border-radius: 10px; background: rgba(255, 43, 214, .05); font-size: 12.5px; }
+.mx-sync-h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.mx-sync select { width: auto; min-width: 280px; padding: 5px 8px; }
+.mx-sync-res { margin-top: 8px; }
+.mx-sync-pts { display: flex; gap: 12px; margin-top: 5px; font: 11.5px var(--mono); color: var(--mute); flex-wrap: wrap; }
+.mx-sync-pts .off { opacity: .45; }
