@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Steflix Studio",
+  "version": "1.0.2",
+  "identifier": "it.steflix.studio",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Steflix Studio",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1100,
+        "minHeight": 700,
+        "resizable": true,
+        "center": true,
+        "dragDropEnabled": true,
+        "backgroundColor": "#06070b"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": false,
+    "targets": [
+      "nsis"
+    ],
+    "publisher": "Steflix",
+    "copyright": "© 2026 Steflix",
+    "category": "Video",
+    "shortDescription": "Encoder video con accelerazione NVIDIA, Intel e AMD",
+    "longDescription": "Steflix Studio: conversione video 4K HDR, Dolby Vision, HDR10+ e 1080p in HEVC/AV1/H.264 con NVEncC, QSVEncC, VCEEncC, x265, x264, SVT-AV1 e VapourSynth.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ]
+  },
+  "mainBinaryName": "SteflixStudio"
+}

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Steflix Studio</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="splash" title="Clic per entrare">
+    <div class="sp-glow"></div>
+    <div class="sp-emb"><img src="brand/steflix-studio.svg" alt="Steflix Studio" draggable="false"><span class="sp-shine"></span></div>
+    <div class="sp-tag">encoder video · 4K HDR · HEVC · NVIDIA RTX</div>
+    <div class="sp-bar"><i></i></div>
+  </div>
+  <div class="aurora"></div>
+  <div id="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="brand-emb" src="brand/steflix-icon.svg" alt="" draggable="false">
+        <div>
+          <div class="brand-name">STEFLIX</div>
+          <div class="brand-sub">studio</div>
+        </div>
+      </div>
+      <nav id="nav"></nav>
+      <div class="side-foot" id="sideFoot"></div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="src-title" id="srcTitle">Nessun sorgente</div>
+        <div class="top-actions">
+          <button class="btn ghost" data-act="open">⏏ Apri video</button>
+          <button class="btn ghost" data-act="batch">⧉ Batch</button>
+          <button class="btn ghost" data-act="loadProject">📂 Progetto</button>
+          <button class="btn ghost" data-act="saveProject">💾 Salva</button>
+          <select id="tplSelect" class="tpl-select" title="Profili"></select>
+          <button class="btn ghost" data-act="saveTemplate" title="Salva le impostazioni correnti come profilo">＋ Profilo</button>
+          <button class="btn neon" data-act="enqueue">⚡ Aggiungi alla coda</button>
+          <button class="btn neon-m" data-act="startQueue">▶ Avvia</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <section class="page" id="page"></section>
+        <aside class="summary" id="summary"></aside>
+      </div>
+
+      <footer class="statusbar" id="statusbar"></footer>
+    </main>
+  </div>
+
+  <div class="drop-overlay" id="dropOverlay"><div>Rilascia i file video<br><small>1 file = editor · più file = batch in coda</small></div></div>
+  <div class="modal-back" id="modalBack"><div class="modal" id="modal"></div></div>
+  <div class="toasts" id="toasts"></div>
+
+  <script src="options.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

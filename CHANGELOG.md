@@ -1,0 +1,19 @@
+# Changelog
+
+🇮🇹 Le voci sono in italiano, con un riassunto in inglese. · 🇬🇧 Entries are in Italian with an English summary.
+
+## 1.0.2 — in sviluppo / in development
+
+- **Multiplexer (mkvmerge)**: unisce tracce da file diversi senza ricodificare, con ordine, flag, ritardi, capitoli, allegati e divisione. *Merge tracks from different files without re-encoding.*
+- **Anomalie e controllo del file finale**: segnalazioni durante la codifica, verifica delle tracce a fine lavoro, riepilogo a fine coda. *Live anomaly reports, final file verification, end-of-queue summary.*
+- **Tracce perse da NVEncC**: lettura più lunga all'apertura (`--input-analyze 30`) e, se manca ancora una traccia, ripartenza immediata in modalità sicura. *Fix for NVEncC dropping late-starting tracks ("failed to find stream in preread").*
+- **Aggiornamenti di codec e plugin** con SHA-256, copia di sicurezza e ripristino automatico. *One-click codec/plugin updates with checksum, backup and rollback.*
+
+## 1.0.1
+
+- **Modalità sicura automatica** se l'encoder GPU va in crash. *Automatic safe-mode retry when the GPU encoder crashes.*
+- Avanzamento nel registro ogni 5%. *Progress logged every 5%.*
+
+## 1.0.0
+
+- Prima versione **Steflix Studio**: nome, marchio, schermata di avvio, installer Inno Setup con disinstallazione, profili Steflix 4K e Steflix 1080p. *First Steflix Studio release: branding, splash screen, installer, Steflix profiles.*

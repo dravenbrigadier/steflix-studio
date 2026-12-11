@@ -1,0 +1,500 @@
+// Steflix Studio — encoder video stile StaxRip in Rust + Tauri
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod engine;
+
+use crate::engine::autoq;
+use crate::engine::cmdbuild;
+use crate::engine::hw::{self, HwReport};
+use crate::engine::media::{self, CropResult};
+use crate::engine::project::{self, Project};
+use crate::engine::queue::{self, Emitter, Job, Queue};
+use crate::engine::templates::{self, Template};
+use crate::engine::tools::{self, Settings, ToolInfo};
+use serde::Serialize;
+use std::sync::{Arc, Mutex};
+use tauri::{Emitter as _, Manager, State};
+
+struct AppState {
+    queue: Queue,
+    settings: Arc<Mutex<Settings>>,
+}
+
+impl AppState {
+    fn settings(&self) -> Settings {
+        self.settings.lock().unwrap().clone()
+    }
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+// ───────────── impostazioni & strumenti ─────────────
+
+#[tauri::command]
+fn get_settings(state: State<'_, AppState>) -> Settings {
+    state.settings()
+}
+
+#[tauri::command]
+fn save_settings(state: State<'_, AppState>, settings: Settings) -> Result<(), String> {
+    settings.save()?;
+    *state.settings.lock().unwrap() = settings;
+    Ok(())
+}
+
+#[tauri::command]
+async fn detect_tools(state: State<'_, AppState>) -> Result<Vec<ToolInfo>, String> {
+    let s = state.settings();
+    blocking(move || Ok(tools::detect_all(&s))).await
+}
+
+#[tauri::command]
+async fn detect_hw(state: State<'_, AppState>) -> Result<HwReport, String> {
+    let s = state.settings();
+    blocking(move || Ok(hw::detect(&s))).await
+}
+
+#[derive(Serialize)]
+struct AppInfo {
+    version: String,
+    config_dir: String,
+    exe_dir: String,
+}
+
+#[tauri::command]
+fn app_info() -> AppInfo {
+    AppInfo {
+        version: env!("CARGO_PKG_VERSION").into(),
+        config_dir: engine::util::config_dir().display().to_string(),
+        exe_dir: engine::util::exe_dir().display().to_string(),
+    }
+}
+
+// ───────────── sorgente ─────────────
+
+#[tauri::command]
+async fn probe_file(state: State<'_, AppState>, path: String) -> Result<Project, String> {
+    let s = state.settings();
+    blocking(move || {
+        let mi = media::probe(&s, &path)?;
+        Ok(Project::from_media(mi, &s))
+    })
+    .await
+}
+
+#[tauri::command]
+fn vs_script_text(state: State<'_, AppState>, project: Project) -> Result<String, String> {
+    let s = state.settings();
+    let (_, _, plugins) = cmdbuild::vs_paths(&s).ok_or("VapourSynth non trovato (tools\\VapourSynth)")?;
+    Ok(cmdbuild::vs_script(&project, &plugins))
+}
+
+#[tauri::command]
+async fn autocrop(state: State<'_, AppState>, project: Project) -> Result<CropResult, String> {
+    let s = state.settings();
+    blocking(move || {
+        let mi = project.media.as_ref().ok_or("Carica prima un sorgente")?;
+        media::autocrop(&s, mi)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn preview(state: State<'_, AppState>, project: Project, time: f64, filtered: bool, width: Option<u32>) -> Result<String, String> {
+    let s = state.settings();
+    blocking(move || templates::preview(&s, &project, time, filtered, width.unwrap_or(0))).await
+}
+
+#[tauri::command]
+async fn thumbnails(state: State<'_, AppState>, project: Project, count: u32, width: u32) -> Result<Vec<String>, String> {
+    let s = state.settings();
+    blocking(move || Ok(templates::thumbnails(&s, &project, count, width))).await
+}
+
+// ───────────── CRF automatico ─────────────
+
+static AUTOQ_CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[tauri::command]
+async fn vmaf_available(state: State<'_, AppState>) -> Result<bool, String> {
+    let s = state.settings();
+    blocking(move || Ok(autoq::vmaf_available(&s))).await
+}
+
+#[tauri::command]
+async fn auto_quality(app: tauri::AppHandle, state: State<'_, AppState>, project: Project, request: autoq::AutoQRequest) -> Result<autoq::AutoQResult, String> {
+    let s = state.settings();
+    AUTOQ_CANCEL.store(false, std::sync::atomic::Ordering::SeqCst);
+    blocking(move || {
+        let emit = |m: String| {
+            let _ = app.emit("autoq", m);
+        };
+        autoq::run(&project, &s, &request, &AUTOQ_CANCEL, &emit)
+    })
+    .await
+}
+
+#[tauri::command]
+fn auto_quality_cancel() {
+    AUTOQ_CANCEL.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[derive(Serialize)]
+struct PlanInfo {
+    commands: Vec<String>,
+    labels: Vec<String>,
+    warnings: Vec<String>,
+    bitrate: u32,
+    width: u32,
+    height: u32,
+    duration: f64,
+    frames: u64,
+}
+
+#[tauri::command]
+fn plan(state: State<'_, AppState>, project: Project) -> Result<PlanInfo, String> {
+    let s = state.settings();
+    let (w, h) = cmdbuild::output_dims(&project);
+    match cmdbuild::build_plan(&project, &s) {
+        Ok(p) => Ok(PlanInfo {
+            commands: p.steps.iter().map(|x| x.display()).collect(),
+            labels: p.steps.iter().map(|x| x.label.clone()).collect(),
+            warnings: p.warnings,
+            bitrate: project.effective_bitrate(),
+            width: w,
+            height: h,
+            duration: project.effective_duration(),
+            frames: project.total_frames(),
+        }),
+        Err(e) => Ok(PlanInfo {
+            commands: vec![],
+            labels: vec![],
+            warnings: {
+                let mut v = project::validate(&project);
+                if !project.source.is_empty() && !v.contains(&e) {
+                    v.insert(0, e);
+                }
+                v
+            },
+            bitrate: project.effective_bitrate(),
+            width: w,
+            height: h,
+            duration: project.effective_duration(),
+            frames: project.total_frames(),
+        }),
+    }
+}
+
+#[tauri::command]
+fn default_output(state: State<'_, AppState>, project: Project) -> String {
+    project::default_output(&project, &state.settings())
+}
+
+// ───────────── progetti & template ─────────────
+
+#[tauri::command]
+fn save_project(path: String, project: Project) -> Result<(), String> {
+    let s = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
+    std::fs::write(path, s).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn load_project(path: String) -> Result<Project, String> {
+    let s = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    serde_json::from_str(&s).map_err(|e| format!("Progetto non valido: {e}"))
+}
+
+#[tauri::command]
+fn list_templates() -> Vec<Template> {
+    templates::list()
+}
+
+#[tauri::command]
+fn save_template(name: String, description: String, project: Project) -> Result<(), String> {
+    let mut t = Template::from_project(&name, &project);
+    t.description = description;
+    templates::save(&t)
+}
+
+#[tauri::command]
+fn delete_template(name: String) -> Result<(), String> {
+    templates::delete(&name)
+}
+
+#[tauri::command]
+fn put_template(template: Template, old_name: Option<String>) -> Result<Template, String> {
+    templates::put(template, old_name.as_deref())
+}
+
+#[tauri::command]
+fn template_from_project(name: String, project: Project) -> Template {
+    Template::from_project(&templates::free_name(&name), &project)
+}
+
+#[tauri::command]
+fn free_template_name(name: String) -> String {
+    templates::free_name(&name)
+}
+
+#[tauri::command]
+fn export_template(template: Template, path: String) -> Result<(), String> {
+    templates::export(&template, &path)
+}
+
+#[tauri::command]
+fn export_all_templates(path: String) -> Result<usize, String> {
+    templates::export_all(&path)
+}
+
+#[tauri::command]
+fn import_templates(path: String, replace: Option<bool>) -> Result<Vec<String>, String> {
+    templates::import(&path, replace.unwrap_or(false))
+}
+
+#[tauri::command]
+fn apply_template(state: State<'_, AppState>, project: Project, template: Template) -> Project {
+    let mut p = project;
+    template.apply(&mut p, &state.settings());
+    p
+}
+
+// ───────────── coda ─────────────
+
+#[tauri::command]
+fn queue_add(state: State<'_, AppState>, project: Project) -> Result<u64, String> {
+    state.queue.add(project, &state.settings())
+}
+
+#[derive(Serialize)]
+struct QueueSnapshot {
+    jobs: Vec<Job>,
+    running: bool,
+    paused: bool,
+}
+
+#[tauri::command]
+fn queue_get(state: State<'_, AppState>) -> QueueSnapshot {
+    let (jobs, running, paused) = state.queue.snapshot();
+    QueueSnapshot { jobs, running, paused }
+}
+
+#[tauri::command]
+fn queue_remove(state: State<'_, AppState>, id: u64) {
+    state.queue.remove(id)
+}
+
+#[tauri::command]
+fn queue_move(state: State<'_, AppState>, id: u64, delta: i32) {
+    state.queue.move_job(id, delta)
+}
+
+#[tauri::command]
+fn queue_reset(state: State<'_, AppState>, id: u64) {
+    state.queue.reset(id)
+}
+
+#[tauri::command]
+fn queue_clear(state: State<'_, AppState>) {
+    state.queue.clear_finished()
+}
+
+#[tauri::command]
+fn queue_update(state: State<'_, AppState>, id: u64, project: Project) -> Result<(), String> {
+    state.queue.update_project(id, project, &state.settings())
+}
+
+#[tauri::command]
+fn queue_start(state: State<'_, AppState>) {
+    let s = state.settings.clone();
+    state.queue.start(Arc::new(move || s.lock().unwrap().clone()));
+}
+
+#[tauri::command]
+fn queue_stop(state: State<'_, AppState>) {
+    state.queue.stop()
+}
+
+#[tauri::command]
+fn queue_pause(state: State<'_, AppState>, pause: bool) {
+    state.queue.pause(pause)
+}
+
+#[tauri::command]
+fn queue_stop_after(state: State<'_, AppState>, value: bool) {
+    state.queue.stop_after_current(value)
+}
+
+#[tauri::command]
+fn job_log(id: u64) -> String {
+    queue::read_log(id)
+}
+
+// ───────────── sistema ─────────────
+
+#[tauri::command]
+fn open_path(path: String, select: bool) -> Result<(), String> {
+    let mut c = if cfg!(windows) {
+        let mut c = std::process::Command::new("explorer");
+        if select {
+            c.arg(format!("/select,{}", path));
+        } else {
+            c.arg(&path);
+        }
+        c
+    } else {
+        let mut c = std::process::Command::new("xdg-open");
+        let p = if select { engine::util::parent_dir(&path).display().to_string() } else { path };
+        c.arg(p);
+        c
+    };
+    c.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn file_exists(path: String) -> bool {
+    std::path::Path::new(&path).exists()
+}
+
+// ───────────── multiplexer (mkvmerge) ─────────────
+
+#[tauri::command]
+async fn mux_identify(state: State<'_, AppState>, path: String, first: bool) -> Result<engine::mux::MuxSource, String> {
+    let s = state.settings();
+    blocking(move || engine::mux::identify(&s, &path, first)).await
+}
+
+#[derive(Serialize)]
+struct MuxPreview {
+    command: String,
+    warnings: Vec<String>,
+    error: String,
+}
+
+#[tauri::command]
+fn mux_preview(state: State<'_, AppState>, job: engine::mux::MuxJob) -> MuxPreview {
+    let s = state.settings();
+    let mkv = tools::resolve(&s, "mkvmerge").map(|p| p.display().to_string()).unwrap_or_else(|| "mkvmerge".into());
+    match engine::mux::build_args(&job) {
+        Ok(a) => MuxPreview { command: engine::util::cmdline(&mkv, &a), warnings: engine::mux::warnings(&job), error: String::new() },
+        Err(e) => MuxPreview { command: String::new(), warnings: engine::mux::warnings(&job), error: e },
+    }
+}
+
+// ───────────── aggiornamenti codec e plugin ─────────────
+
+#[tauri::command]
+async fn updates_check(state: State<'_, AppState>) -> Result<Vec<engine::updater::UpdInfo>, String> {
+    let s = state.settings();
+    blocking(move || Ok(engine::updater::check(&s))).await
+}
+
+#[derive(Serialize)]
+struct UpdResult {
+    id: String,
+    ok: bool,
+    message: String,
+}
+
+#[tauri::command]
+async fn updates_run(app: tauri::AppHandle, state: State<'_, AppState>, ids: Vec<String>) -> Result<Vec<UpdResult>, String> {
+    let (_, running, _) = state.queue.snapshot();
+    if running {
+        return Err("La coda è in esecuzione: aspetta che finisca (o fermala) prima di aggiornare gli strumenti.".into());
+    }
+    let s = state.settings();
+    blocking(move || {
+        let emit = |p: engine::updater::UpdProgress| {
+            let _ = app.emit("updates", p);
+        };
+        Ok(engine::updater::update(&s, &ids, &emit)
+            .into_iter()
+            .map(|(id, r)| match r {
+                Ok(v) => UpdResult { id, ok: true, message: format!("Aggiornato a {v}") },
+                Err(e) => UpdResult { id, ok: false, message: e },
+            })
+            .collect())
+    })
+    .await
+}
+
+#[tauri::command]
+fn updates_backups(state: State<'_, AppState>) -> Vec<engine::updater::BackupInfo> {
+    engine::updater::backups(&state.settings())
+}
+
+#[tauri::command]
+async fn updates_restore(state: State<'_, AppState>, name: String) -> Result<String, String> {
+    let (_, running, _) = state.queue.snapshot();
+    if running {
+        return Err("La coda è in esecuzione: aspetta che finisca prima di ripristinare.".into());
+    }
+    let s = state.settings();
+    blocking(move || engine::updater::restore(&s, &name)).await
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let emit: Emitter = Arc::new(move |ev| {
+                let _ = handle.emit("queue", ev);
+            });
+            let settings = Arc::new(Mutex::new(Settings::load()));
+            app.manage(AppState { queue: Queue::new(emit), settings });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_settings,
+            save_settings,
+            detect_tools,
+            detect_hw,
+            app_info,
+            probe_file,
+            vs_script_text,
+            autocrop,
+            preview,
+            thumbnails,
+            vmaf_available,
+            auto_quality,
+            auto_quality_cancel,
+            plan,
+            default_output,
+            save_project,
+            load_project,
+            list_templates,
+            save_template,
+            delete_template,
+            apply_template,
+            put_template,
+            template_from_project,
+            free_template_name,
+            export_template,
+            export_all_templates,
+            import_templates,
+            queue_add,
+            queue_get,
+            queue_remove,
+            queue_move,
+            queue_reset,
+            queue_clear,
+            queue_update,
+            queue_start,
+            queue_stop,
+            queue_pause,
+            queue_stop_after,
+            job_log,
+            open_path,
+            file_exists,
+            mux_identify,
+            mux_preview,
+            updates_check,
+            updates_run,
+            updates_backups,
+            updates_restore
+        ])
+        .run(tauri::generate_context!())
+        .expect("errore durante l'avvio di Steflix Studio");
+}

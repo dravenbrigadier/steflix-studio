@@ -1,0 +1,19 @@
+# compilazione
+target/
+gen/
+
+# strumenti esterni (codec e plugin: ~2,8 GB, si scaricano a parte)
+tools/
+
+# eseguibili, installer e archivi prodotti dalla compilazione
+*.exe
+*.zip
+*.7z
+
+# registri
+*.log
+
+# file di sistema
+Thumbs.db
+desktop.ini
+.DS_Store
