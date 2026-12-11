@@ -1,19 +1,82 @@
 <p align="center">
-  <img src="ui/brand/steflix-studio.svg" alt="Steflix Studio" width="260">
+  <img src="docs/banner.jpg" alt="Steflix Studio" width="100%">
 </p>
 
-<h1 align="center">Steflix Studio</h1>
+<p align="center">
+  <a href="https://github.com/dravenbrigadier/steflix-studio/releases/latest"><img src="https://img.shields.io/github/v/release/dravenbrigadier/steflix-studio?style=for-the-badge&color=00f0ff&labelColor=0a0b14&label=release" alt="Release"></a>
+  <a href="https://github.com/dravenbrigadier/steflix-studio/releases"><img src="https://img.shields.io/github/downloads/dravenbrigadier/steflix-studio/total?style=for-the-badge&color=ff2bd6&labelColor=0a0b14" alt="Download"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-e8b64c?style=for-the-badge&labelColor=0a0b14&logo=windows&logoColor=white" alt="Windows 10 | 11">
+  <img src="https://img.shields.io/badge/Rust-Tauri%202-00f0ff?style=for-the-badge&labelColor=0a0b14&logo=rust&logoColor=white" alt="Rust + Tauri 2">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/dravenbrigadier/steflix-studio?style=for-the-badge&color=39ff9c&labelColor=0a0b14" alt="Licenza MIT"></a>
+</p>
 
 <p align="center">
   <b>Encoder video per Windows scritto in Rust, con accelerazione hardware NVIDIA / Intel / AMD</b><br>
-  Ispirato a StaxRip · interfaccia "Dark Obsidian Neon" · 4K HDR → 1080p SDR · coda, profili, multiplexer
+  Ispirato a StaxRip · 4K HDR → 1080p SDR · coda con controllo del risultato · profili · multiplexer
 </p>
 
 <p align="center">
-  🇮🇹 <b>Italiano</b> · 🇬🇧 <a href="README.en.md">English</a>
+  <a href="https://github.com/dravenbrigadier/steflix-studio/releases/latest"><b>⬇ Scarica l'ultima versione</b></a> ·
+  <a href="#funzioni">Funzioni</a> ·
+  <a href="#schermate">Schermate</a> ·
+  <a href="#compilare-dai-sorgenti">Compilare</a> ·
+  🇬🇧 <a href="README.en.md">English</a>
 </p>
 
 ---
+
+## In breve
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### ⚡ Veloce con la scheda video
+NVEncC, QSVEncC e VCEEncC in modalità diretta: decodifica, filtri e codifica restano sulla GPU. Un remux 4K HDR di 2 ore diventa un 1080p HEVC in circa 20 minuti su una RTX 5080.
+
+</td>
+<td width="50%" valign="top">
+
+### 🎞️ 4K HDR e Dolby Vision
+Conserva HDR10, HDR10+ e Dolby Vision oppure li converte in SDR con il tone mapping di libplacebo. Le bande nere vengono ritagliate in automatico.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### ✅ Controllo del risultato
+Ogni file finale viene analizzato: se manca una traccia audio, un sottotitolo o un pezzo di film, il lavoro risulta *"Completato con anomalie"*. Se l'encoder va in crash, il lavoro riparte da solo in modalità sicura.
+
+</td>
+<td valign="top">
+
+### 🧩 Multiplexer e aggiornamenti
+Unisce tracce da file diversi senza ricodificare (come MKVToolNix). Aggiorna codec e plugin con un clic e si aggiorna da solo dalle Release di GitHub.
+
+</td>
+</tr>
+</table>
+
+## Schermate
+
+<table>
+<tr>
+<td width="50%"><a href="docs/screenshots/it/01-encoder.jpg"><img src="docs/screenshots/it/01-encoder.jpg" alt="Scelta dell'encoder"></a><p align="center"><sub><b>Encoder</b> · software, NVIDIA, Intel, AMD o copia</sub></p></td>
+<td width="50%"><a href="docs/screenshots/it/04-coda.jpg"><img src="docs/screenshots/it/04-coda.jpg" alt="Coda con anomalie"></a><p align="center"><sub><b>Coda</b> · avanzamento e anomalie segnalate</sub></p></td>
+</tr>
+<tr>
+<td><a href="docs/screenshots/it/03-filtri.jpg"><img src="docs/screenshots/it/03-filtri.jpg" alt="Filtri e anteprima"></a><p align="center"><sub><b>Filtri e anteprima</b> · ritaglio, ridimensionamento, HDR→SDR</sub></p></td>
+<td><a href="docs/screenshots/it/05-multiplexer.jpg"><img src="docs/screenshots/it/05-multiplexer.jpg" alt="Multiplexer"></a><p align="center"><sub><b>Multiplexer</b> · tracce da più file, senza ricodificare</sub></p></td>
+</tr>
+<tr>
+<td><a href="docs/screenshots/it/02-sorgente.jpg"><img src="docs/screenshots/it/02-sorgente.jpg" alt="Analisi del sorgente"></a><p align="center"><sub><b>Sorgente</b> · tracce, HDR, Dolby Vision, capitoli</sub></p></td>
+<td><a href="docs/screenshots/it/06-profili.jpg"><img src="docs/screenshots/it/06-profili.jpg" alt="Profili"></a><p align="center"><sub><b>Profili</b> · regole audio, importazione ed esportazione</sub></p></td>
+</tr>
+<tr>
+<td colspan="2"><a href="docs/screenshots/it/07-aggiornamenti.jpg"><img src="docs/screenshots/it/07-aggiornamenti.jpg" alt="Aggiornamenti"></a><p align="center"><sub><b>Aggiornamenti</b> · programma, codec e plugin con un clic</sub></p></td>
+</tr>
+</table>
 
 ## Che cos'è
 

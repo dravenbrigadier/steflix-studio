@@ -1,19 +1,82 @@
 <p align="center">
-  <img src="ui/brand/steflix-studio.svg" alt="Steflix Studio" width="260">
+  <img src="docs/banner.jpg" alt="Steflix Studio" width="100%">
 </p>
 
-<h1 align="center">Steflix Studio</h1>
+<p align="center">
+  <a href="https://github.com/dravenbrigadier/steflix-studio/releases/latest"><img src="https://img.shields.io/github/v/release/dravenbrigadier/steflix-studio?style=for-the-badge&color=00f0ff&labelColor=0a0b14&label=release" alt="Release"></a>
+  <a href="https://github.com/dravenbrigadier/steflix-studio/releases"><img src="https://img.shields.io/github/downloads/dravenbrigadier/steflix-studio/total?style=for-the-badge&color=ff2bd6&labelColor=0a0b14" alt="Download"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-e8b64c?style=for-the-badge&labelColor=0a0b14&logo=windows&logoColor=white" alt="Windows 10 | 11">
+  <img src="https://img.shields.io/badge/Rust-Tauri%202-00f0ff?style=for-the-badge&labelColor=0a0b14&logo=rust&logoColor=white" alt="Rust + Tauri 2">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/dravenbrigadier/steflix-studio?style=for-the-badge&color=39ff9c&labelColor=0a0b14" alt="MIT license"></a>
+</p>
 
 <p align="center">
   <b>Windows video encoder written in Rust, with NVIDIA / Intel / AMD hardware acceleration</b><br>
-  Inspired by StaxRip · "Dark Obsidian Neon" interface · 4K HDR → 1080p SDR · queue, profiles, multiplexer
+  Inspired by StaxRip · 4K HDR → 1080p SDR · queue with result checking · profiles · multiplexer
 </p>
 
 <p align="center">
-  🇮🇹 <a href="README.md">Italiano</a> · 🇬🇧 <b>English</b>
+  <a href="https://github.com/dravenbrigadier/steflix-studio/releases/latest"><b>⬇ Download the latest version</b></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#building-from-source">Build</a> ·
+  🇮🇹 <a href="README.md">Italiano</a>
 </p>
 
 ---
+
+## At a glance
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### ⚡ Fast on the GPU
+NVEncC, QSVEncC and VCEEncC in direct mode: decoding, filtering and encoding stay on the GPU. A 2-hour 4K HDR remux becomes a 1080p HEVC in about 20 minutes on an RTX 5080.
+
+</td>
+<td width="50%" valign="top">
+
+### 🎞️ 4K HDR and Dolby Vision
+Keeps HDR10, HDR10+ and Dolby Vision, or converts them to SDR with libplacebo tone mapping. Black bars are cropped automatically.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### ✅ Result checking
+Every final file is analysed: if an audio track, a subtitle or part of the movie is missing, the job is marked *"Completed with anomalies"*. If the encoder crashes, the job restarts by itself in safe mode.
+
+</td>
+<td valign="top">
+
+### 🧩 Multiplexer and updates
+Merges tracks from different files without re-encoding (like MKVToolNix). Updates codecs and plugins with one click and updates itself from GitHub Releases.
+
+</td>
+</tr>
+</table>
+
+## Screenshots
+
+<table>
+<tr>
+<td width="50%"><a href="docs/screenshots/en/01-encoder.jpg"><img src="docs/screenshots/en/01-encoder.jpg" alt="Encoder choice"></a><p align="center"><sub><b>Encoder</b> · software, NVIDIA, Intel, AMD or copy</sub></p></td>
+<td width="50%"><a href="docs/screenshots/en/04-queue.jpg"><img src="docs/screenshots/en/04-queue.jpg" alt="Queue with anomalies"></a><p align="center"><sub><b>Queue</b> · progress and reported anomalies</sub></p></td>
+</tr>
+<tr>
+<td><a href="docs/screenshots/en/03-filters.jpg"><img src="docs/screenshots/en/03-filters.jpg" alt="Filters and preview"></a><p align="center"><sub><b>Filters and preview</b> · crop, resize, HDR→SDR</sub></p></td>
+<td><a href="docs/screenshots/en/05-multiplexer.jpg"><img src="docs/screenshots/en/05-multiplexer.jpg" alt="Multiplexer"></a><p align="center"><sub><b>Multiplexer</b> · tracks from several files, no re-encoding</sub></p></td>
+</tr>
+<tr>
+<td><a href="docs/screenshots/en/02-source.jpg"><img src="docs/screenshots/en/02-source.jpg" alt="Source analysis"></a><p align="center"><sub><b>Source</b> · tracks, HDR, Dolby Vision, chapters</sub></p></td>
+<td><a href="docs/screenshots/en/06-profiles.jpg"><img src="docs/screenshots/en/06-profiles.jpg" alt="Profiles"></a><p align="center"><sub><b>Profiles</b> · audio rules, import and export</sub></p></td>
+</tr>
+<tr>
+<td colspan="2"><a href="docs/screenshots/en/07-updates.jpg"><img src="docs/screenshots/en/07-updates.jpg" alt="Updates"></a><p align="center"><sub><b>Updates</b> · program, codecs and plugins with one click</sub></p></td>
+</tr>
+</table>
 
 ## What it is
 

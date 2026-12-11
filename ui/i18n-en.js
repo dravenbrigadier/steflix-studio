@@ -918,7 +918,9 @@ window.I18N_EN = {
 "{0} aggiornamenti disponibili": "{0} updates available",
 "{0} aggiornamento disponibile": "{0} update available",
 "Sottotitoli {0}: grafici, verranno mantenuti solo in MKV.": "Subtitles {0}: image-based, they will only be kept in MKV.",
-"predefinito (sì)": "default (yes)"
+"predefinito (sì)": "default (yes)",
+"{0} righe": "{0} lines",
+"ffmpeg + ffprobe (build master)": "ffmpeg + ffprobe (master build)"
 };
 window.I18N_TITLES_EN = {
 "Accelerazione <span class=\"acc\">hardware</span>": "Hardware <span class=\"acc\">acceleration</span>",
