@@ -104,6 +104,12 @@ The application builds the command lines, runs them in a queue, reads the progre
   - The new version is checked after installation, with **automatic rollback** if it does not work.
 - The check also runs silently once a day.
 
+### Application updates
+- On startup, Steflix Studio checks the **GitHub Releases** for a newer version. You can also check by hand on the **Updates** page.
+- It shows what's new and downloads only the program (a few MB) with one click. It verifies the SHA-256 checksum and replaces the executable, keeping the old one until you restart.
+- Profiles, settings, queue and codecs stay where they are. If a release only has the full installer, the program runs that instead.
+- A **private** repository needs a read-only GitHub access token (*Settings › Program update*).
+
 ### Hardware
 - Real hardware detection: every GPU encoder is tested with a short encode, so you can see what actually works on your PC.
 
@@ -143,6 +149,22 @@ The tools are **not included in the repository** (about 2.8 GB). Put them in a `
 
 You can also set the paths in **Settings**. After the first installation, the **Updates** page keeps most of the tools up to date.
 
+## Publishing a new version
+
+1. Bump the version in `Cargo.toml` (e.g. `1.0.3`) and add the changes to `CHANGELOG.md`.
+2. Run `build_setup.bat`. It creates two files in the project folder:
+   - `SteflixStudio-<version>-update.zip`: the program only, used by automatic updates;
+   - `SteflixStudio-Setup-<version>.exe`: the full installer with codecs and plugins.
+3. On GitHub open **Releases › Draft a new release**, create the tag `v<version>` (e.g. `v1.0.3`), paste the changes and attach both files.
+4. Publish. Installed copies offer the update the next time they start.
+
+### Access token (private repository)
+On GitHub: *Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token*.
+- **Repository access:** *Only select repositories* › `steflix-studio`.
+- **Permissions:** *Contents: Read-only*.
+
+Paste the token into *Settings › Program update*. It is stored only on that PC, in `%APPDATA%\Steflix Studio\settings.json`.
+
 ## Project layout
 
 ```
@@ -153,6 +175,7 @@ src/engine/
   verify.rs            final file check and anomaly detection
   mux.rs               Multiplexer (mkvmerge)
   updater.rs           codec and plugin updates
+  appupdate.rs         program updates from GitHub Releases
   templates.rs         profiles and audio rules
   media.rs             file analysis (ffprobe), Blu-ray
   autoq.rs             automatic CRF (VMAF/SSIM)
@@ -165,7 +188,6 @@ profiles/              Steflix 4K and Steflix 1080p profiles
 
 ## Roadmap
 
-- [ ] **Automatic application updates** from GitHub Releases.
 - [ ] Automatic audio sync in the Multiplexer, to estimate the delay between two sources.
 - [ ] More ready-made profiles, for example TV series and 4K HDR → 4K.
 

@@ -4,6 +4,7 @@
 
 ## 1.0.2 — in sviluppo / in development
 
+- **Aggiornamento del programma** dalle Release di GitHub: controllo all'avvio, novità, download con SHA-256, sostituzione dell'exe e riavvio; chiave di accesso per i repository privati. `build_setup.bat` crea anche il pacchetto `-update.zip` e usa la versione di `Cargo.toml` per l'installer. *Self-update from GitHub Releases.*
 - **Multiplexer (mkvmerge)**: unisce tracce da file diversi senza ricodificare, con ordine, flag, ritardi, capitoli, allegati e divisione. *Merge tracks from different files without re-encoding.*
 - **Anomalie e controllo del file finale**: segnalazioni durante la codifica, verifica delle tracce a fine lavoro, riepilogo a fine coda. *Live anomaly reports, final file verification, end-of-queue summary.*
 - **Tracce perse da NVEncC**: lettura più lunga all'apertura (`--input-analyze 30`) e, se manca ancora una traccia, ripartenza immediata in modalità sicura. *Fix for NVEncC dropping late-starting tracks ("failed to find stream in preread").*

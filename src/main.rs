@@ -382,6 +382,48 @@ fn mux_preview(state: State<'_, AppState>, job: engine::mux::MuxJob) -> MuxPrevi
     }
 }
 
+// ───────────── aggiornamento del programma ─────────────
+
+#[tauri::command]
+async fn app_update_check(state: State<'_, AppState>) -> Result<engine::appupdate::AppUpdate, String> {
+    let s = state.settings();
+    blocking(move || engine::appupdate::check(&s)).await
+}
+
+#[tauri::command]
+async fn app_update_install(app: tauri::AppHandle, state: State<'_, AppState>, update: engine::appupdate::AppUpdate) -> Result<String, String> {
+    let (_, running, _) = state.queue.snapshot();
+    if running {
+        return Err("La coda è in esecuzione: aspetta che finisca (o fermala) prima di aggiornare il programma.".into());
+    }
+    let s = state.settings();
+    let h = app.clone();
+    let r = blocking(move || {
+        let emit = |p: engine::appupdate::AppProgress| {
+            let _ = h.emit("appupdate", p);
+        };
+        engine::appupdate::install(&s, &update, &emit)
+    })
+    .await?;
+    if r == "installer" {
+        // l'installer completo deve poter sostituire i file: il programma si chiude
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        app.exit(0);
+    }
+    Ok(r)
+}
+
+#[tauri::command]
+fn app_restart(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let (_, running, _) = state.queue.snapshot();
+    if running {
+        return Err("La coda è in esecuzione: il riavvio la interromperebbe.".into());
+    }
+    engine::appupdate::relaunch()?;
+    app.exit(0);
+    Ok(())
+}
+
 // ───────────── aggiornamenti codec e plugin ─────────────
 
 #[tauri::command]
@@ -435,6 +477,7 @@ async fn updates_restore(state: State<'_, AppState>, name: String) -> Result<Str
 }
 
 fn main() {
+    engine::appupdate::startup();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -490,6 +533,9 @@ fn main() {
             file_exists,
             mux_identify,
             mux_preview,
+            app_update_check,
+            app_update_install,
+            app_restart,
             updates_check,
             updates_run,
             updates_backups,

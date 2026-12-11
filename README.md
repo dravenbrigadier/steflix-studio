@@ -82,6 +82,12 @@ Il programma costruisce le righe di comando, le esegue in coda, legge l'avanzame
 - Controllo dell'**impronta SHA-256** quando la fonte la pubblica, **copia di sicurezza** della versione precedente, verifica dopo l'installazione e **ripristino automatico** se la nuova versione non funziona.
 - Controllo automatico una volta al giorno, in silenzio.
 
+### Aggiornamento del programma
+- Steflix Studio controlla da solo, all'avvio, se nelle **Release di GitHub** c'è una versione più recente. Si può anche controllare a mano dalla pagina **Aggiornamenti**.
+- Mostra le novità e con un clic scarica solo il programma (pochi MB). Controlla l'impronta SHA-256 e sostituisce l'eseguibile, conservando il vecchio finché non riavvii.
+- Profili, impostazioni, coda e codec restano dove sono. Se la Release ha solo l'installer completo, il programma avvia quello.
+- Con un repository **privato** serve una chiave di accesso GitHub di sola lettura (*Impostazioni › Aggiornamento del programma*).
+
 ### Hardware
 - Rilevamento reale: ogni encoder GPU viene provato con una breve codifica di test, così vedi cosa funziona davvero sul tuo PC.
 
@@ -121,6 +127,22 @@ Gli strumenti **non sono nel repository** (circa 2,8 GB). Vanno messi in una car
 
 I percorsi si possono anche indicare in **Impostazioni**. Dopo la prima installazione la pagina **Aggiornamenti** tiene aggiornata gran parte degli strumenti.
 
+## Pubblicare una nuova versione
+
+1. Aumenta la versione in `Cargo.toml` (es. `1.0.3`) e aggiungi le novità in `CHANGELOG.md`.
+2. Esegui `build_setup.bat`. Nella cartella del progetto crea:
+   - `SteflixStudio-<versione>-update.zip`: solo il programma, usato dall'aggiornamento automatico;
+   - `SteflixStudio-Setup-<versione>.exe`: l'installer completo con codec e plugin.
+3. Su GitHub apri **Releases › Draft a new release**, crea il tag `v<versione>` (es. `v1.0.3`), incolla le novità e allega i due file.
+4. Pubblica: alla prossima apertura i programmi già installati propongono l'aggiornamento.
+
+### Chiave di accesso (repository privato)
+Su GitHub: *Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token*.
+- **Repository access:** *Only select repositories* › `steflix-studio`.
+- **Permissions:** *Contents: Read-only*.
+
+Copia la chiave in *Impostazioni › Aggiornamento del programma*. Resta salvata solo sul PC, in `%APPDATA%\Steflix Studio\settings.json`.
+
 ## Struttura del progetto
 
 ```
@@ -131,6 +153,7 @@ src/engine/
   verify.rs            controllo del file finale e riconoscimento delle anomalie
   mux.rs               Multiplexer (mkvmerge)
   updater.rs           aggiornamento di codec e plugin
+  appupdate.rs         aggiornamento del programma dalle Release di GitHub
   templates.rs         profili e regole audio
   media.rs             analisi dei file (ffprobe), Blu-ray
   autoq.rs             CRF automatico (VMAF/SSIM)
@@ -143,7 +166,6 @@ profiles/              profili Steflix 4K e Steflix 1080p
 
 ## In programma
 
-- [ ] **Aggiornamento automatico del programma** dalle Release di GitHub.
 - [ ] Sincronizzazione automatica dell'audio nel Multiplexer, per stimare il ritardo tra due fonti.
 - [ ] Altri profili pronti, ad esempio serie TV e 4K HDR → 4K.
 

@@ -27,7 +27,12 @@ echo Uso: %ISCC% >> setup.log
 echo Compilo il programma... >> setup.log
 cargo build --release >> setup.log 2>&1
 if errorlevel 1 goto fine
+:: versione unica: quella di Cargo.toml
+for /f "usebackq delims=" %%v in (`powershell -NoProfile -Command "((Get-Content Cargo.toml | Select-String '^version').Line -split [char]34)[1]"`) do set "APPVER=%%v"
+echo Versione %APPVER% >> setup.log
+echo Creo il pacchetto di aggiornamento (solo il programma)... >> setup.log
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$d = Join-Path $env:TEMP 'steflix_upd'; Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $d | Out-Null; Copy-Item 'target\release\obsidianrip.exe' (Join-Path $d 'Steflix Studio.exe'); Compress-Archive -Path (Join-Path $d '*') -DestinationPath ('SteflixStudio-' + $env:APPVER + '-update.zip') -Force; Write-Output ('Pacchetto: SteflixStudio-' + $env:APPVER + '-update.zip')" >> setup.log 2>&1
 echo Creo l'installer... >> setup.log
-"%ISCC%" "installer\SteflixStudio.iss" >> setup.log 2>&1
+"%ISCC%" /DAppVer=%APPVER% "installer\SteflixStudio.iss" >> setup.log 2>&1
 :fine
 echo EXIT=%errorlevel% %date% %time% >> setup.log

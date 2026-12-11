@@ -2,7 +2,9 @@
 ; Installa programma, codec e plugin (cartella tools) per l'utente corrente, senza permessi di amministratore.
 
 #define AppName "Steflix Studio"
-#define AppVer "1.0.2"
+#ifndef AppVer
+  #define AppVer "1.0.2"
+#endif
 #define AppExe "Steflix Studio.exe"
 
 [Setup]

@@ -822,6 +822,14 @@ function pgSettings() {
       <p class="hint" style="grid-column:1/-1;margin-top:-4px">L'encoder GPU fa solo il video; audio, sottotitoli e capitoli li gestisce ffmpeg in un passaggio separato. Più robusta (utile con file su NAS o con tracce audio irregolari), un po' più lenta. Anche se è spenta, se l'encoder si blocca il lavoro riparte da solo in modalità sicura.</p>
     </div>
     <div class="foot" style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn neon" data-act="saveSettings">Salva impostazioni</button></div>
+  </div>
+  <div class="card"><h3>Aggiornamento del programma</h3>
+    <div class="grid g2">
+      ${field('Repository GitHub delle versioni', `<input id="setUpdRepo" value="${esc(s.update_repo ?? 'dravenbrigadier/steflix-studio')}" class="mono" placeholder="utente/repository">`)}
+      ${field('Chiave di accesso GitHub (solo per repository privati)', `<input id="setUpdToken" type="password" value="${esc(s.update_token || '')}" class="mono" placeholder="github_pat_…" autocomplete="off"><span class="hint">token "fine-grained" con permesso di sola lettura <b>Contents</b> sul repository · <a class="lnk" data-act="openUrl" data-url="https://github.com/settings/personal-access-tokens/new">crea la chiave</a> · resta solo su questo PC</span>`)}
+      ${row('Controlla da solo all\'avvio se c\'è una nuova versione', `<input type="checkbox" id="setUpdAuto" ${s.update_auto !== false ? 'checked' : ''}>`)}
+    </div>
+    <div class="foot" style="display:flex;justify-content:flex-end;margin-top:12px;gap:8px"><button class="btn" data-act="appUpdGo">⟳ Vai agli aggiornamenti</button><button class="btn neon" data-act="saveSettings">Salva impostazioni</button></div>
   </div>`;
 }
 
@@ -1341,6 +1349,21 @@ const ACTIONS = {
   },
   jobAnom(a) { const j = S.jobs.find((x) => x.id === +a.dataset.id); if (j) modal(anomModalHtml(j)); },
   async updCheck() { await updCheck(false); },
+  async appUpdCheck() { await appUpdCheck(false); },
+  appUpdGo() { S.tab = 'updates'; renderNav(); renderPage(); },
+  async appUpdInstall() {
+    const i = APPUPD.info; if (!i) return;
+    if (!(await confirmBox('Aggiorna Steflix Studio', `Scaricare e installare la versione <b>${esc(i.latest)}</b>?<br><span class="muted">${i.kind === 'setup' ? 'Verrà avviato l\'installer completo: il programma si chiude e si riapre alla fine.' : 'Il programma attuale viene conservato come copia (.old) finché non riavvii; profili, impostazioni e coda restano.'}</span>`))) return;
+    APPUPD.installing = true; APPUPD.error = ''; APPUPD.prog = null; renderPage();
+    try {
+      APPUPD.done = await invoke('app_update_install', { update: i });
+    } catch (e) {
+      APPUPD.error = errMsg(e);
+    } finally {
+      APPUPD.installing = false; renderPage();
+    }
+  },
+  async appRestart() { await invoke('app_restart'); },
   async updOpen(a) { if (a.dataset.url) await invoke('open_path', { path: a.dataset.url, select: false }); },
   async updRun() {
     const ids = (UPD.list || []).filter((u) => UPD.sel[u.id]).map((u) => u.id);
@@ -1622,6 +1645,11 @@ const ACTIONS = {
     s.overwrite = $('#setOver').checked;
     s.parallel_jobs = Math.max(1, Math.min(8, parseInt($('#setPar').value, 10) || 1));
     s.nvenc_safe_mode = $('#setSafe').checked;
+    if ($('#setUpdRepo')) {
+      s.update_repo = $('#setUpdRepo').value.trim();
+      s.update_token = $('#setUpdToken').value.trim();
+      s.update_auto = $('#setUpdAuto').checked;
+    }
     s.tool_paths = {};
     $$('[data-tool]').forEach((i) => { if (i.value.trim()) s.tool_paths[i.dataset.tool] = i.value.trim(); });
     await invoke('save_settings', { settings: s });
@@ -1871,7 +1899,48 @@ const UPD_STATUS = {
   manuale: ['v', '✋ manuale'],
   errore: ['r', '⚠ errore'],
 };
-function updCount() { return (UPD.list || []).filter((u) => u.status === 'disponibile').length; }
+function updCount() { return (UPD.list || []).filter((u) => u.status === 'disponibile').length + (APPUPD.info?.newer ? 1 : 0); }
+
+// ── aggiornamento del programma ──
+const APPUPD = { info: null, checking: false, installing: false, prog: null, error: '', done: '' };
+function appUpdCard() {
+  const a = APPUPD, i = a.info;
+  const cur = S.info?.version || '';
+  let body;
+  if (a.done === 'riavvia') {
+    body = `<div class="appupd-ok">✔ Steflix Studio ${esc(i?.latest || '')} è installato. Riavvia per usare la nuova versione.</div>
+      <div class="inline" style="justify-content:flex-end;margin-top:10px"><button class="btn neon-m" data-act="appRestart" ${S.running ? 'disabled' : ''}>↻ Riavvia ora</button></div>`;
+  } else if (a.installing) {
+    const p = a.prog || { percent: -1, message: 'Preparazione…' };
+    body = `<div class="upd-prog" style="margin-top:4px"><div class="bar" style="flex-basis:260px"><i style="width:${p.percent >= 0 ? p.percent : 100}%" class="${p.percent < 0 ? 'indet' : ''}"></i></div><span>${esc(p.message)}</span></div>`;
+  } else if (i && i.newer) {
+    body = `<div class="appupd-new">⬆ È disponibile la versione <b>${esc(i.latest)}</b>${i.published ? ' del ' + esc(i.published) : ''} (in uso: ${esc(cur)}).</div>
+      ${i.notes ? `<div class="appupd-notes">${esc(i.notes)}</div>` : ''}
+      ${i.asset ? `<p class="muted" style="margin:8px 0 0">Pacchetto: <span class="mono">${esc(i.asset)}</span>${i.size ? ' · ' + fmtBytes(i.size) : ''}${i.kind === 'setup' ? ' · installer completo: il programma si chiuderà e si riaprirà alla fine' : ''}${i.sha256 ? ' · controllo SHA-256' : ''}</p>` : '<p class="warn-line">Questa versione non ha il pacchetto di aggiornamento allegato.</p>'}
+      <div class="inline" style="justify-content:flex-end;margin-top:10px;gap:8px">${i.html_url ? `<button class="btn ghost" data-act="openUrl" data-url="${esc(i.html_url)}">Apri su GitHub ↗</button>` : ''}<button class="btn neon" data-act="appUpdInstall" ${i.asset && !S.running ? '' : 'disabled'}>⬆ Scarica e installa</button></div>
+      ${S.running ? '<p class="warn-line" style="margin-top:8px">⚠ Si può aggiornare solo a coda ferma.</p>' : ''}`;
+  } else if (i) {
+    body = `<div class="appupd-ok">✔ Stai usando l'ultima versione (${esc(cur)}).</div>`;
+  } else {
+    body = `<p class="muted" style="margin:0">Versione in uso: <b>${esc(cur)}</b>. Premi <b>Controlla</b> per cercare una nuova versione su GitHub (${esc(S.settings?.update_repo || '')}).</p>`;
+  }
+  return `<div class="card appupd"><h3><span class="mx-badge" style="--c:var(--gold, #e8b64c)">S</span>&nbsp; Steflix Studio <span class="right"><button class="btn sm" data-act="appUpdCheck" ${a.checking || a.installing ? 'disabled' : ''}>${a.checking ? '⟳ Controllo…' : '⟳ Controlla'}</button></span></h3>
+    ${a.error ? `<div class="err-line">✕ ${esc(a.error)}</div>` : ''}${body}</div>`;
+}
+async function appUpdCheck(quiet) {
+  if (APPUPD.checking || APPUPD.installing) return;
+  APPUPD.checking = true; APPUPD.error = ''; if (S.tab === 'updates') renderPage();
+  try {
+    APPUPD.info = await invoke('app_update_check');
+    if (APPUPD.info.newer) toast(`⬆ Steflix Studio ${APPUPD.info.latest} è disponibile (pagina Aggiornamenti)`, 'ok');
+    else if (!quiet) toast('Steflix Studio è aggiornato', 'ok');
+  } catch (e) {
+    if (!quiet) APPUPD.error = errMsg(e);
+  } finally {
+    APPUPD.checking = false; renderNav(); if (S.tab === 'updates') renderPage();
+  }
+}
+listen('appupdate', (ev) => { APPUPD.prog = ev.payload; if (S.tab === 'updates') renderPage(); });
 
 function pgUpdates() {
   const busy = UPD.checking || UPD.running;
@@ -1892,7 +1961,8 @@ function pgUpdates() {
       <td style="width:40px"><button class="btn sm ghost" data-act="updOpen" data-url="${esc(u.homepage)}" title="Pagina delle versioni">↗</button></td>
     </tr>`;
   };
-  return `<h1 class="ptitle">Aggiornamenti <span class="acc">codec e plugin</span></h1>
+  return `<h1 class="ptitle">Aggiorna<span class="acc">menti</span></h1>
+  ${appUpdCard()}
   <p class="psub">Controlla le nuove versioni degli encoder e degli strumenti nella cartella <b>tools</b> e li aggiorna con un clic. Prima di sostituire uno strumento ne conserva una copia di sicurezza; se la nuova versione non funziona, rimette subito quella vecchia.</p>
   <div class="card"><h3>Strumenti
     <span class="right">${UPD.checked ? `<span class="muted" style="font-weight:400;font-size:12px">controllato alle ${new Date(UPD.checked).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</span> ` : ''}
@@ -2037,6 +2107,7 @@ document.getElementById('splash')?.addEventListener('click', () => hideSplash(tr
     // controllo automatico degli aggiornamenti al massimo una volta al giorno, in silenzio
     let last = 0; try { last = +localStorage.getItem('steflix.updChecked') || 0; } catch (_) {}
     if (Date.now() - last > 86400000) setTimeout(() => updCheck(true), 15000);
+    if (S.settings.update_auto !== false) setTimeout(() => appUpdCheck(true), 8000);
     else updLoadBackups();
     S.tools = await invoke('detect_tools');
     renderNav(); renderPage(); schedulePlan();

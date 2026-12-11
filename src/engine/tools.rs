@@ -35,6 +35,12 @@ pub struct Settings {
     pub batch_template: String,
     /// NVEncC/QSVEncC/VCEEncC sempre in modalità sicura (solo video; audio e sottotitoli con ffmpeg)
     pub nvenc_safe_mode: bool,
+    /// Repository GitHub da cui scaricare le nuove versioni del programma ("utente/repository")
+    pub update_repo: String,
+    /// Chiave di accesso GitHub (solo lettura) per un repository privato; vuota = repository pubblico
+    pub update_token: String,
+    /// Controlla da solo, all'avvio, se c'è una nuova versione del programma
+    pub update_auto: bool,
 }
 
 impl Default for Settings {
@@ -55,6 +61,9 @@ impl Default for Settings {
             default_template: String::new(),
             batch_template: String::new(),
             nvenc_safe_mode: false,
+            update_repo: "dravenbrigadier/steflix-studio".into(),
+            update_token: String::new(),
+            update_auto: true,
         }
     }
 }

@@ -177,7 +177,7 @@ fn vstr(v: &[u32]) -> String {
     v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(".")
 }
 
-fn curl() -> PathBuf {
+pub fn curl() -> PathBuf {
     if cfg!(windows) {
         let sys = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
         let p = sys.join("System32").join("curl.exe");
@@ -188,7 +188,7 @@ fn curl() -> PathBuf {
     PathBuf::from("curl")
 }
 
-fn tar() -> PathBuf {
+pub fn tar() -> PathBuf {
     if cfg!(windows) {
         let sys = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
         let p = sys.join("System32").join("tar.exe");
@@ -204,7 +204,7 @@ fn digest(a: &serde_json::Value) -> String {
 }
 
 /// SHA-256 di un file con gli strumenti di sistema (certutil su Windows, sha256sum altrove)
-fn file_sha256(p: &Path) -> Result<String, String> {
+pub fn file_sha256(p: &Path) -> Result<String, String> {
     let ps = p.display().to_string();
     let (o, e, ok) = if cfg!(windows) {
         util::run_capture(Path::new("certutil"), &["-hashfile", &ps, "SHA256"])?
