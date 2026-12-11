@@ -4,8 +4,10 @@
 const TAURI = window.__TAURI__;
 const invoke = (cmd, args) => TAURI.core.invoke(cmd, args || {});
 const listen = (ev, cb) => TAURI.event.listen(ev, cb);
-const dlgOpen = (options) => invoke('plugin:dialog|open', { options });
-const dlgSave = (options) => invoke('plugin:dialog|save', { options });
+// titoli e filtri delle finestre di Windows nella lingua scelta
+const dlgOpts = (o) => ({ ...o, title: o.title ? tr(o.title) : o.title, filters: o.filters ? o.filters.map((f) => ({ ...f, name: tr(f.name) })) : o.filters });
+const dlgOpen = (options) => invoke('plugin:dialog|open', { options: dlgOpts(options) });
+const dlgSave = (options) => invoke('plugin:dialog|save', { options: dlgOpts(options) });
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
@@ -226,7 +228,8 @@ function renderNav() {
   $('#sideFoot').innerHTML = `
     <div>ffmpeg: ${ff ? (ff.found ? '<span class="ok">● trovato</span>' : '<span class="ko">● mancante</span>') : '…'}</div>
     <div>Encoder GPU: ${enc == null ? '<span class="muted">non rilevati</span>' : `<span class="${enc ? 'ok' : 'ko'}">● ${enc} attivi</span>`}</div>
-    <div class="muted">v${esc(S.info?.version || '')}</div>`;
+    <div class="side-ver"><span class="muted">v${esc(S.info?.version || '')}</span>
+      <span class="lang-sw" data-noi18n title="Lingua / Language"><button class="${I18N.lang === 'it' ? 'on' : ''}" data-act="setLang" data-l="it">IT</button><button class="${I18N.lang === 'en' ? 'on' : ''}" data-act="setLang" data-l="en">EN</button></span></div>`;
 }
 $('#nav').addEventListener('click', (e) => {
   const it = e.target.closest('[data-tab]');
@@ -809,6 +812,7 @@ function pgSettings() {
   </div>
   <div class="card"><h3>Generale</h3>
     <div class="grid g2">
+      ${field('Lingua dell\'interfaccia', `<select id="setUiLang" data-noi18n>${[['it', 'Italiano'], ['en', 'English']].map(([v, l]) => opt(v, l, I18N.lang)).join('')}</select><span class="hint">Il programma parte sempre in italiano finché non scegli un'altra lingua.</span>`)}
       ${field('Cartella di output predefinita', `<div class="inline"><input id="setOutDir" value="${esc(s.output_dir || '')}" placeholder="stessa del sorgente" class="mono"><button class="btn" data-act="pickDir" data-target="setOutDir">…</button></div>`)}
       ${field('Cartella temporanea', `<div class="inline"><input id="setTmpDir" value="${esc(s.temp_dir || '')}" placeholder="accanto all'output" class="mono"><button class="btn" data-act="pickDir" data-target="setTmpDir">…</button></div>`)}
       ${field('Suffisso nome output', `<input id="setSuffix" value="${esc(s.output_suffix ?? '_orip')}">`)}
@@ -1348,6 +1352,12 @@ const ACTIONS = {
     toast('Profilo esportato', 'ok');
   },
   jobAnom(a) { const j = S.jobs.find((x) => x.id === +a.dataset.id); if (j) modal(anomModalHtml(j)); },
+  async setLang(a) {
+    const l = a.dataset.l;
+    if (S.settings) { S.settings.language = l; try { await invoke('save_settings', { settings: S.settings }); } catch (_) {} }
+    i18nSetLang(l);
+    renderNav(); renderTop(); renderPage(); renderSummary(); renderStatus();
+  },
   async updCheck() { await updCheck(false); },
   async appUpdCheck() { await appUpdCheck(false); },
   appUpdGo() { S.tab = 'updates'; renderNav(); renderPage(); },
@@ -1645,6 +1655,7 @@ const ACTIONS = {
     s.overwrite = $('#setOver').checked;
     s.parallel_jobs = Math.max(1, Math.min(8, parseInt($('#setPar').value, 10) || 1));
     s.nvenc_safe_mode = $('#setSafe').checked;
+    if ($('#setUiLang')) { s.language = $('#setUiLang').value; i18nSetLang(s.language); }
     if ($('#setUpdRepo')) {
       s.update_repo = $('#setUpdRepo').value.trim();
       s.update_token = $('#setUpdToken').value.trim();
@@ -2097,6 +2108,7 @@ document.getElementById('splash')?.addEventListener('click', () => hideSplash(tr
   renderNav(); renderTop(); renderPage(); renderSummary(); renderStatus();
   try {
     [S.info, S.settings, S.templates] = await Promise.all([invoke('app_info'), invoke('get_settings'), invoke('list_templates')]);
+    i18nSetLang(S.settings.language || 'it');
     S.project.container = S.settings.default_container || 'mkv';
     const dt0 = findTpl(S.settings.default_template);
     if (dt0) { try { S.project = await invoke('apply_template', { project: S.project, template: dt0 }); } catch (_) {} }

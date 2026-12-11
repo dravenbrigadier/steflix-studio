@@ -395,3 +395,9 @@ table.t td.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12p
 .appupd-new { color: var(--cyan); font-size: 14px; }
 .appupd-ok { color: var(--lime); }
 .appupd-notes { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(5, 6, 11, .6); white-space: pre-wrap; font-size: 12.5px; max-height: 220px; overflow: auto; }
+
+/* ─── selettore lingua ─── */
+.side-ver { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lang-sw { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.lang-sw button { background: transparent; border: 0; color: var(--mute); font: 600 10.5px var(--mono); padding: 2px 7px; cursor: pointer; }
+.lang-sw button.on { background: rgba(0, 240, 255, .15); color: var(--cyan); }

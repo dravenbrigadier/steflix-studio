@@ -41,6 +41,8 @@ pub struct Settings {
     pub update_token: String,
     /// Controlla da solo, all'avvio, se c'è una nuova versione del programma
     pub update_auto: bool,
+    /// Lingua dell'interfaccia: it (predefinita) | en
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -64,6 +66,7 @@ impl Default for Settings {
             update_repo: "dravenbrigadier/steflix-studio".into(),
             update_token: String::new(),
             update_auto: true,
+            language: "it".into(),
         }
     }
 }

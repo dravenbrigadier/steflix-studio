@@ -1,6 +1,6 @@
 [package]
 name = "obsidianrip"
-version = "1.0.2"
+version = "1.0.3"
 description = "Steflix Studio - encoder video in Rust (stile StaxRip) con accelerazione hardware"
 edition = "2021"
 rust-version = "1.80"

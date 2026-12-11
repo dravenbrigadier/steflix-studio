@@ -21,7 +21,7 @@
 
 Il programma costruisce le righe di comando, le esegue in coda, legge l'avanzamento e controlla che il file finale contenga davvero tutto quello che era stato chiesto.
 
-> Interfaccia in italiano. Sistema: Windows 10 / 11 a 64 bit (WebView2 già presente).
+> Interfaccia in **italiano** (predefinita) o **inglese**, a scelta. Sistema: Windows 10 / 11 a 64 bit (WebView2 già presente).
 
 ## Funzioni
 
@@ -160,6 +160,7 @@ src/engine/
   hw.rs                rilevamento hardware
   project.rs, tools.rs, util.rs
 ui/                    interfaccia (HTML, CSS e JavaScript senza framework)
+  i18n.js, i18n-en.js  traduzione inglese (il codice resta in italiano; dizionario italiano → inglese)
 installer/             script e immagini dell'installer (Inno Setup)
 profiles/              profili Steflix 4K e Steflix 1080p
 ```

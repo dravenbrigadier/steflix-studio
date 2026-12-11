@@ -2,7 +2,11 @@
 
 🇮🇹 Le voci sono in italiano, con un riassunto in inglese. · 🇬🇧 Entries are in Italian with an English summary.
 
-## 1.0.2 — in sviluppo / in development
+## 1.0.3
+
+- **Interfaccia in inglese**: si sceglie tra italiano e inglese in *Impostazioni* o con il selettore IT/EN in basso a sinistra. Il programma parte in italiano; la scelta viene ricordata. Sono tradotti anche i messaggi del motore (errori, anomalie, avvisi); i registri tecnici restano invariati. *English interface: switch between Italian and English in Settings or with the IT/EN switch; starts in Italian, choice remembered.*
+
+## 1.0.2
 
 - **Aggiornamento del programma** dalle Release di GitHub: controllo all'avvio, novità, download con SHA-256, sostituzione dell'exe e riavvio; chiave di accesso per i repository privati. `build_setup.bat` crea anche il pacchetto `-update.zip` e usa la versione di `Cargo.toml` per l'installer. *Self-update from GitHub Releases.*
 - **Multiplexer (mkvmerge)**: unisce tracce da file diversi senza ricodificare, con ordine, flag, ritardi, capitoli, allegati e divisione. *Merge tracks from different files without re-encoding.*
