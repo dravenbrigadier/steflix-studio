@@ -514,6 +514,16 @@ impl Queue {
         }
     }
 
+    /// Stima di tempo e dimensione per i job non ancora completati
+    pub fn estimates(&self) -> Vec<(u64, super::stats::Estimate)> {
+        let st = self.st.lock().unwrap();
+        st.jobs
+            .iter()
+            .filter(|j| matches!(j.status, JobStatus::Waiting | JobStatus::Paused | JobStatus::Running))
+            .map(|j| (j.id, super::stats::estimate(&j.project, j.project.effective_bitrate())))
+            .collect()
+    }
+
     /// Aggiunge un'anomalia al job (senza doppioni, al massimo 25) e aggiorna l'interfaccia
     pub fn add_anomaly(&self, id: u64, msg: &str) {
         let added = {
@@ -709,6 +719,8 @@ impl Queue {
             Err(e) => self.add_anomaly(id, &format!("Impossibile analizzare il file finale: {e}")),
         }
         self.log(id, &logf, &format!("\n✔ Completato in {} — {:.1} MB", fmt_dur(started.elapsed().as_secs_f64()), size as f64 / 1048576.0));
+        // per le stime future di tempo e dimensione
+        super::stats::record(p, started.elapsed().as_secs_f64(), size);
         if !settings.keep_temp {
             let _ = std::fs::remove_dir_all(&plan.temp_dir);
         }

@@ -56,7 +56,7 @@ function trCore(s, depth = 0) {
         if (i < 0) return '';
         const v = m[i + 1];
         // anche la parte variabile può essere un testo noto (es. un messaggio del motore dentro "⚠ {0}")
-        return (depth < 2 && /[A-Za-zÀ-ÿ]{3}/.test(v) ? trCore(v.trim(), depth + 1) : null) ?? v;
+        return (depth < 2 && /[A-Za-zÀ-ÿ]{3}/.test(v) ? trCore(v.trim(), depth + 1) ?? trWords(v) : null) ?? v;
       });
     }
   }
@@ -64,12 +64,24 @@ function trCore(s, depth = 0) {
     if (s.startsWith(it)) return en + s.slice(it.length);
   }
   // simbolo davanti (⚠ ✎ ✔ ● ♪ …): si tiene il simbolo e si traduce il resto
-  const sym = s.match(/^([^\p{L}\p{N}"'(«]+)(\p{L}[\s\S]*)$/u);
+  const sym = s.match(/^([^\p{L}\p{N}"'(«]+)([\p{L}\p{N}][\s\S]*)$/u);
   if (sym && depth < 2) {
     const t = trCore(sym[2], depth + 1);
     if (t != null) return sym[1] + t;
   }
   return null;
+}
+
+// parole ricorrenti dentro le parti variabili dei messaggi del motore (lingue, "copia"…)
+const I18N_WORDS = { italiano: 'Italian', inglese: 'English', francese: 'French', tedesco: 'German', spagnolo: 'Spanish', giapponese: 'Japanese', copia: 'copy', 'file esterno': 'external file', 'lingua non indicata': 'language not set', video: 'video', sottotitoli: 'subtitles', e: 'and' };
+function trWords(v) {
+  let changed = false;
+  const out = v.replace(/file esterno|lingua non indicata|[A-Za-zÀ-ÿ]+/g, (w) => {
+    const t = I18N_WORDS[w.toLowerCase()];
+    if (t) { changed = true; return t; }
+    return w;
+  });
+  return changed ? out : null;
 }
 
 /// Traduce un testo mantenendo gli spazi ai bordi (uso dal codice: titoli delle finestre di dialogo ecc.)

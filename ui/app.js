@@ -193,6 +193,93 @@ function estSizeMB() {
   return ((vk + ak) * pl.duration) / 8 / 1024 * 1.01;
 }
 
+
+// ── temi grafici ──
+// [id, nome, descrizione, sfondo, superficie, testo, accento, secondo, terzo]
+const THEMES = [
+  ['obsidian', 'Obsidian Neon', 'ciano e magenta su ossidiana', '#040509', '#0d1019', '#dfe6ff', '#00f0ff', '#ff2bd6', '#8b5cff'],
+  ['synthwave', "Synthwave '84", 'tramonto al neon anni 80', '#0c0418', '#1b0b36', '#fbe4ff', '#ff6ec7', '#ffb000', '#9d4dff'],
+  ['matrix', 'Matrix', 'codice verde fosforo', '#000703', '#041409', '#c9ffd9', '#00ff66', '#b6ff3b', '#12b85a'],
+  ['gold', 'Steflix Gold', "l'oro del logo, da sala cinema", '#080604', '#15100a', '#f5ecd9', '#f0c766', '#ff8a3d', '#b8862b'],
+  ['bloodmoon', 'Blood Moon', 'eclissi rossa, cremisi e brace', '#0a0305', '#19080c', '#ffe3e6', '#ff3b4f', '#ff9f43', '#a3203f'],
+  ['abyss', 'Ocean Abyss', 'bioluminescenza degli abissi', '#01060d', '#061321', '#d8f6ff', '#2ee6c5', '#4d8dff', '#6a5cff'],
+  ['arctic', 'Arctic', 'chiaro, ghiaccio e blu polare', '#e9eef5', '#ffffff', '#1a2233', '#0a7fd8', '#d6336c', '#6b4cff'],
+];
+function applyTheme(id) {
+  if (!THEMES.some((t) => t[0] === id)) id = 'obsidian';
+  if (id === 'obsidian') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = id;
+  try { localStorage.setItem('steflix.theme', id); } catch (_) {}
+}
+function themePickerHtml() {
+  const cur = document.documentElement.dataset.theme || 'obsidian';
+  return `<div class="theme-grid">${THEMES.map(([id, name, desc, b0, b1, tt, ta, tm, tv]) => `<button type="button" class="theme-card ${id === cur ? 'on' : ''}" data-act="setTheme" data-theme-id="${id}" style="--tb0:${b0};--tb1:${b1};--tt:${tt};--ta:${ta};--tm:${tm};--tv:${tv}"><div class="tc-prev"><i></i><i></i><i></i></div><span class="tc-check">✔</span><b data-noi18n>${esc(name)}</b><span>${esc(desc)}</span></button>`).join('')}</div>`;
+}
+
+// ── stime di tempo e dimensione ──
+function fmtLen(secs) {
+  if (!secs || secs <= 0) return '—';
+  const m = Math.round(secs / 60);
+  if (m < 1) return '< 1 min';
+  if (m < 60) return m + ' min';
+  return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min';
+}
+function estBasisHint(basis, n) {
+  if (basis === 'storico') return n > 1 ? `da ${n} lavori simili` : 'da 1 lavoro simile';
+  if (basis === 'di massima') return 'stima di massima';
+  if (basis === 'esatta') return 'dal bitrate';
+  return '';
+}
+function estSizeHtml(e, fallbackMB) {
+  if (e && e.size_mb > 0) {
+    const approx = e.size_basis !== 'esatta' ? '≈ ' : '';
+    return `${approx}${fmtBytes(e.size_mb * 1048576)}<div class="est-sub">${estBasisHint(e.size_basis, e.samples)}</div>`;
+  }
+  if (fallbackMB) return fmtBytes(fallbackMB * 1048576);
+  return '<span class="muted">dipende dalla qualità</span>';
+}
+function estTimeHtml(e) {
+  if (!e || !(e.secs > 0)) return '—';
+  return `≈ ${fmtLen(e.secs)}<div class="est-sub">${estBasisHint(e.time_basis, e.samples)}</div>`;
+}
+/// stime della coda: id → stima
+const QEST = { map: {}, at: 0, busy: false };
+async function queueEstimatesRefresh(force) {
+  if (QEST.busy || (!force && Date.now() - QEST.at < 4000)) return;
+  QEST.busy = true;
+  try {
+    const list = await invoke('queue_estimates');
+    QEST.map = {}; list.forEach((x) => { QEST.map[x.id] = x.estimate; });
+    QEST.at = Date.now();
+    if (S.tab === 'queue') { const el = $('#queueEta'); if (el) el.innerHTML = queueEtaHtml(); S.jobs.forEach((j) => { const m = $('#je-' + j.id); if (m) m.innerHTML = jobEstHtml(j); }); }
+  } catch (_) {} finally { QEST.busy = false; }
+}
+function jobEstHtml(j) {
+  const e = QEST.map[j.id];
+  if (!e || j.status !== 'waiting' && j.status !== 'paused') return '';
+  const parts = [];
+  if (e.secs > 0) parts.push('⏱ ≈ ' + fmtLen(e.secs));
+  if (e.size_mb > 0) parts.push((e.size_basis === 'esatta' ? '' : '≈ ') + fmtBytes(e.size_mb * 1048576));
+  return parts.length ? `<span class="est-job" title="${esc(estBasisHint(e.time_basis, e.samples))}">${parts.join(' · ')}</span>` : '';
+}
+/// tempo rimanente della coda: job in corso (ETA) + job in attesa (stime)
+function queueEtaHtml() {
+  const waiting = S.jobs.filter((j) => j.status === 'waiting' || j.status === 'paused');
+  const run = S.jobs.find((j) => j.status === 'running');
+  let secs = 0, unknown = 0;
+  if (run) {
+    const m = String(run.eta || '').match(/(\d+):(\d+):(\d+)/);
+    if (m) secs += +m[1] * 3600 + +m[2] * 60 + +m[3];
+    else { const e = QEST.map[run.id]; if (e && e.secs) secs += e.secs * (1 - (run.progress || 0) / 100); }
+  }
+  waiting.forEach((j) => { const e = QEST.map[j.id]; if (e && e.secs > 0) secs += e.secs; else unknown++; });
+  if (!secs || (!run && !waiting.length)) return '';
+  const end = new Date(Date.now() + secs * 1000);
+  const hhmm = end.toLocaleTimeString(I18N.lang === 'en' ? 'en-GB' : 'it-IT', { hour: '2-digit', minute: '2-digit' });
+  const day = end.toDateString() !== new Date().toDateString() ? (end.getDate() === new Date(Date.now() + 86400000).getDate() ? ' domani' : ' ' + end.toLocaleDateString(I18N.lang === 'en' ? 'en-GB' : 'it-IT')) : '';
+  return `<div class="queue-eta">⏱ Tempo rimanente stimato: <b>${fmtLen(secs)}</b> · fine verso le <b>${hhmm}${day}</b>${unknown ? ` <span class="muted">(${unknown} senza stima)</span>` : ''}${S.running ? '' : ' <span class="muted">· a coda avviata</span>'}</div>`;
+}
+
 function renderSummary() {
   const p = S.project, pl = S.plan || {};
   const v = p.video, e = ENC[v.encoder] || {};
@@ -207,8 +294,8 @@ function renderSummary() {
       <div class="stat"><div class="l">Risoluzione</div><div class="n">${p.source && pl.width && pl.height ? pl.width + '×' + pl.height : '—'}</div></div>
       <div class="stat"><div class="l">Durata</div><div class="n">${fmtDur(pl.duration)}</div></div>
       <div class="stat"><div class="l">${v.rate === 'crf' || v.rate === 'cqp' ? (e.qlabel || 'Qualità') : 'Bitrate'}</div><div class="n c">${v.encoder === 'copy' || !e.q ? '—' : v.rate === 'crf' || v.rate === 'cqp' ? v.quality : pl.bitrate + ' kbps'}</div></div>
-      <div class="stat"><div class="l">Peso stimato</div><div class="n">${est ? fmtBytes(est * 1048576) : '<span class="muted">dipende dalla qualità</span>'}</div></div>
-      <div class="stat"><div class="l">Frame</div><div class="n">${pl.frames || '—'}</div></div>
+      <div class="stat"><div class="l">Peso stimato</div><div class="n">${estSizeHtml(pl.estimate, est)}</div></div>
+      <div class="stat"><div class="l">Tempo stimato</div><div class="n">${estTimeHtml(pl.estimate)}</div></div>
       <div class="stat"><div class="l">Sorgente</div><div class="n">${src ? src.width + '×' + src.height + ' ' + (src.hdr?.is_hdr ? src.hdr.format : 'SDR') : '—'}</div></div>
     </div>
     ${(pl.warnings || []).map((w) => `<div class="warn ${/non trovato|Nessun/i.test(w) ? 'err' : ''}">⚠ ${esc(w)}</div>`).join('')}
@@ -258,7 +345,7 @@ function renderPage() {
   // le pagine che non riguardano il progetto di codifica a tutta larghezza, senza il riepilogo
   document.querySelector('.content')?.classList.toggle('wide', ['mux', 'updates'].includes(S.tab));
   if (S.tab === 'filters') drawCropGuide();
-  if (S.tab === 'queue') scrollLiveLog();
+  if (S.tab === 'queue') { scrollLiveLog(); queueEstimatesRefresh(); }
   if (S.tab === 'editor') edEnsure();
   if (S.tab === 'mux') muxPreviewSoon();
 }
@@ -721,7 +808,7 @@ function jobCard(j) {
     <div><div class="name"><span class="st ${stCls}">${st}</span>${esc(j.name)}</div>
       <div class="meta" id="jm-${j.id}">${j.project.mux ? `⧉ Multiplexer · ${j.project.mux.sources.length} file` : esc(ENC[j.project.video.encoder]?.label || j.project.video.encoder)} · ${esc(j.project.container.toUpperCase())} · ${esc(baseName(j.project.output))}
       ${j.status === 'running' || j.status === 'paused' ? ` · <b>${pct}%</b> · step ${j.step_index + 1}/${j.step_count} ${esc(j.step)} · ${j.fps ? j.fps.toFixed(1) + ' fps · ' : ''}ETA ${esc(j.eta)} · trascorso ${esc(j.elapsed)}` : ''}
-      ${j.status === 'done' ? ` · ${fmtBytes(j.output_size)}` : ''}</div></div>
+      ${j.status === 'done' ? ` · ${fmtBytes(j.output_size)}` : ''} <span id="je-${j.id}">${jobEstHtml(j)}</span></div></div>
     <div class="acts">
       <button class="btn sm ghost" data-act="jobUp" data-id="${j.id}" title="Su">▲</button>
       <button class="btn sm ghost" data-act="jobDown" data-id="${j.id}" title="Giù">▼</button>
@@ -777,6 +864,7 @@ function pgQueue() {
       <span style="flex:1"></span>
       ${row('Spegni il PC a fine coda', `<input type="checkbox" id="shutdownChk" ${S.settings?.shutdown_after_queue ? 'checked' : ''}>`)}
     </div>
+    <div id="queueEta">${queueEtaHtml()}</div>
   </div>
   ${S.jobs.length ? S.jobs.map(jobCard).join('') : '<div class="empty">La coda è vuota. Prepara un progetto e premi “Aggiungi alla coda”.</div>'}
   ${run ? `<div class="card"><h3>Output in tempo reale · ${esc(run.name)}</h3><div class="live-log" id="liveLog">${esc((S.logs[run.id] || []).join('\n'))}</div></div>` : ''}`;
@@ -813,6 +901,7 @@ function pgSettings() {
   <div class="card"><h3>Generale</h3>
     <div class="grid g2">
       ${field('Lingua dell\'interfaccia', `<select id="setUiLang" data-noi18n>${[['it', 'Italiano'], ['en', 'English']].map(([v, l]) => opt(v, l, I18N.lang)).join('')}</select><span class="hint">Il programma parte sempre in italiano finché non scegli un'altra lingua.</span>`)}
+      <div class="field" style="grid-column:1/-1"><label>Tema grafico</label>${themePickerHtml()}<span class="hint">Il tema cambia subito e resta salvato; il layout non cambia.</span></div>
       ${field('Cartella di output predefinita', `<div class="inline"><input id="setOutDir" value="${esc(s.output_dir || '')}" placeholder="stessa del sorgente" class="mono"><button class="btn" data-act="pickDir" data-target="setOutDir">…</button></div>`)}
       ${field('Cartella temporanea', `<div class="inline"><input id="setTmpDir" value="${esc(s.temp_dir || '')}" placeholder="accanto all'output" class="mono"><button class="btn" data-act="pickDir" data-target="setTmpDir">…</button></div>`)}
       ${field('Suffisso nome output', `<input id="setSuffix" value="${esc(s.output_suffix ?? '_orip')}">`)}
@@ -1352,6 +1441,12 @@ const ACTIONS = {
     toast('Profilo esportato', 'ok');
   },
   jobAnom(a) { const j = S.jobs.find((x) => x.id === +a.dataset.id); if (j) modal(anomModalHtml(j)); },
+  async setTheme(a) {
+    const id = a.dataset.themeId;
+    applyTheme(id);
+    document.querySelectorAll('.theme-card').forEach((c) => c.classList.toggle('on', c.dataset.themeId === id));
+    if (S.settings) { S.settings.theme = id; try { await invoke('save_settings', { settings: S.settings }); } catch (_) {} }
+  },
   async setLang(a) {
     const l = a.dataset.l;
     if (S.settings) { S.settings.language = l; try { await invoke('save_settings', { settings: S.settings }); } catch (_) {} }
@@ -1715,7 +1810,7 @@ $('#tplSelect').addEventListener('change', async (e) => {
 
 const M = { job: null, sel: '', preview: null, editId: null, loading: 0, sync: null };
 function muxEmpty() { return { sources: [], order: [], output: '', title: '', chapters_file: '', chapter_language: '', attachments: [], split: '', split_value: '', extra: '' }; }
-const MUX_COLORS = ['#00f0ff', '#ff2bd6', '#39ff9c', '#ffb547', '#8b5cff', '#ff4d7a'];
+const MUX_COLORS = ['var(--cyan)', 'var(--mag)', 'var(--lime)', 'var(--amber)', 'var(--vio)', 'var(--red)'];
 const muxLetter = (i) => String.fromCharCode(65 + (i % 26));
 const muxBadge = (i) => `<span class="mx-badge" style="--c:${MUX_COLORS[i % MUX_COLORS.length]}">${muxLetter(i)}</span>`;
 const KIND_IC = { video: '▣', audio: '♪', subtitles: '✎' };
@@ -2117,6 +2212,7 @@ listen('queue', (ev) => {
     const prev = new Map(S.jobs.map((j) => [j.id, j]));
     const wasRunning = S.running;
     S.jobs = p.jobs; S.running = p.running; S.paused = p.paused;
+    if (prev.size !== S.jobs.length || S.jobs.some((j) => prev.get(j.id)?.status !== j.status)) queueEstimatesRefresh(true);
     S.sessionJobs = S.sessionJobs || new Set();
     for (const j of S.jobs) {
       if (j.status === 'running') S.sessionJobs.add(j.id);
@@ -2186,6 +2282,7 @@ document.getElementById('splash')?.addEventListener('click', () => hideSplash(tr
   renderNav(); renderTop(); renderPage(); renderSummary(); renderStatus();
   try {
     [S.info, S.settings, S.templates] = await Promise.all([invoke('app_info'), invoke('get_settings'), invoke('list_templates')]);
+    applyTheme(S.settings?.theme || 'obsidian');
     i18nSetLang(S.settings.language || 'it');
     S.project.container = S.settings.default_container || 'mkv';
     const dt0 = findTpl(S.settings.default_template);

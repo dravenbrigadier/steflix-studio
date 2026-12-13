@@ -151,6 +151,7 @@ struct PlanInfo {
     height: u32,
     duration: f64,
     frames: u64,
+    estimate: engine::stats::Estimate,
 }
 
 #[tauri::command]
@@ -167,6 +168,7 @@ fn plan(state: State<'_, AppState>, project: Project) -> Result<PlanInfo, String
             height: h,
             duration: project.effective_duration(),
             frames: project.total_frames(),
+            estimate: engine::stats::estimate(&project, project.effective_bitrate()),
         }),
         Err(e) => Ok(PlanInfo {
             commands: vec![],
@@ -183,6 +185,7 @@ fn plan(state: State<'_, AppState>, project: Project) -> Result<PlanInfo, String
             height: h,
             duration: project.effective_duration(),
             frames: project.total_frames(),
+            estimate: engine::stats::estimate(&project, project.effective_bitrate()),
         }),
     }
 }
@@ -355,6 +358,17 @@ fn open_path(path: String, select: bool) -> Result<(), String> {
 #[tauri::command]
 fn file_exists(path: String) -> bool {
     std::path::Path::new(&path).exists()
+}
+
+#[derive(Serialize)]
+struct JobEstimate {
+    id: u64,
+    estimate: engine::stats::Estimate,
+}
+
+#[tauri::command]
+fn queue_estimates(state: State<'_, AppState>) -> Vec<JobEstimate> {
+    state.queue.estimates().into_iter().map(|(id, estimate)| JobEstimate { id, estimate }).collect()
 }
 
 // ───────────── multiplexer (mkvmerge) ─────────────
@@ -543,6 +557,7 @@ fn main() {
             job_log,
             open_path,
             file_exists,
+            queue_estimates,
             mux_identify,
             mux_preview,
             mux_autosync,

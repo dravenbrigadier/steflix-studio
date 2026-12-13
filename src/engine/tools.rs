@@ -43,6 +43,8 @@ pub struct Settings {
     pub update_auto: bool,
     /// Lingua dell'interfaccia: it (predefinita) | en
     pub language: String,
+    /// Tema grafico: obsidian (predefinito) | synthwave | matrix | gold | bloodmoon | abyss | arctic
+    pub theme: String,
 }
 
 impl Default for Settings {
@@ -67,6 +69,7 @@ impl Default for Settings {
             update_token: String::new(),
             update_auto: true,
             language: "it".into(),
+            theme: "obsidian".into(),
         }
     }
 }

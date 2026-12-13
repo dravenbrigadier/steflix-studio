@@ -133,6 +133,7 @@ Il programma costruisce le righe di comando, le esegue in coda, legge l'avanzame
 - **Anomalie**: gli errori e gli avvisi degli strumenti vengono segnalati mentre il lavoro è in corso.
 - **Controllo del file finale**: a fine lavoro il file viene analizzato e confrontato con quanto richiesto (tracce audio per lingua, sottotitoli, capitoli, durata). Se manca qualcosa il lavoro risulta *"Completato con anomalie"*.
 - **Riepilogo a fine coda**: file riusciti, file con anomalie e file non riusciti.
+- **Stima di tempo e dimensione**: per ogni lavoro, e per tutta la coda con l'orario di fine. Impara dai lavori già fatti sul tuo PC, quindi diventa più precisa con l'uso.
 
 ### Multiplexer (mkvmerge)
 - Come la GUI di MKVToolNix: unisce in un MKV tracce prese da **file diversi senza ricodificare**. Esempio: il video migliore da una fonte e l'audio italiano da un'altra.
@@ -151,6 +152,9 @@ Il programma costruisce le righe di comando, le esegue in coda, legge l'avanzame
 - Mostra le novità e con un clic scarica solo il programma (pochi MB). Controlla l'impronta SHA-256 e sostituisce l'eseguibile, conservando il vecchio finché non riavvii.
 - Profili, impostazioni, coda e codec restano dove sono. Se la Release ha solo l'installer completo, il programma avvia quello.
 - Con un repository **privato** serve una chiave di accesso GitHub di sola lettura (*Impostazioni › Aggiornamento del programma*).
+
+### Temi
+- Sette temi grafici da scegliere in *Impostazioni*: **Obsidian Neon** (predefinito), **Synthwave '84**, **Matrix**, **Steflix Gold**, **Blood Moon**, **Ocean Abyss** e il tema chiaro **Arctic**.
 
 ### Hardware
 - Rilevamento reale: ogni encoder GPU viene provato con una breve codifica di test, così vedi cosa funziona davvero sul tuo PC.

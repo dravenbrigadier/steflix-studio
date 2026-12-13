@@ -144,6 +144,7 @@ The application builds the command lines, runs them in a queue, reads the progre
 - **Anomalies**: errors and warnings from the tools are reported while the job is running.
 - **Final file check**: after each job the output is analysed and compared with what was requested (audio tracks per language, subtitles, chapters, duration). If anything is missing, the job is marked *"Completed with anomalies"*.
 - **End-of-queue summary**: lists the successful files, the files with anomalies and the failed files.
+- **Time and size estimate**: for each job, and for the whole queue with the expected finish time. It learns from the jobs already done on your PC, so it gets more accurate over time.
 
 ### Multiplexer (mkvmerge)
 - Works like the MKVToolNix GUI: it merges tracks taken from **different files into one MKV without re-encoding**. For example, the best video from one source and the Italian audio from another.
@@ -173,6 +174,9 @@ The application builds the command lines, runs them in a queue, reads the progre
 - It shows what's new and downloads only the program (a few MB) with one click. It verifies the SHA-256 checksum and replaces the executable, keeping the old one until you restart.
 - Profiles, settings, queue and codecs stay where they are. If a release only has the full installer, the program runs that instead.
 - A **private** repository needs a read-only GitHub access token (*Settings › Program update*).
+
+### Themes
+- Seven themes to choose from in *Settings*: **Obsidian Neon** (default), **Synthwave '84**, **Matrix**, **Steflix Gold**, **Blood Moon**, **Ocean Abyss** and the light **Arctic** theme.
 
 ### Hardware
 - Real hardware detection: every GPU encoder is tested with a short encode, so you can see what actually works on your PC.

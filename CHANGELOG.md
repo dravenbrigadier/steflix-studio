@@ -2,6 +2,12 @@
 
 🇮🇹 Le voci sono in italiano, con un riassunto in inglese. · 🇬🇧 Entries are in Italian with an English summary.
 
+## 1.0.5
+
+- **Stima di tempo e dimensione**: il riepilogo mostra quanto durerà la codifica e quanto peserà il file. La stima nasce dai lavori già fatti sul tuo PC (stesso encoder, preset e risoluzione simili): più lavori, più è precisa. Senza storico usa una stima di massima; con bitrate fisso il peso è esatto. *Time and size estimate, learned from your previous jobs.*
+- **Coda**: ogni lavoro in attesa mostra durata e peso previsti; in alto il tempo rimanente e l'orario di fine. *Queue: per-job estimates, time left and expected finish time.*
+- **Temi grafici**: oltre a Obsidian Neon ci sono Synthwave '84, Matrix, Steflix Gold, Blood Moon, Ocean Abyss e il tema chiaro Arctic, da scegliere in *Impostazioni*. *Seven themes, including a light one.*
+
 ## 1.0.4
 
 - **Sincronizzazione automatica dell'audio** nel Multiplexer: il pulsante 🎯 confronta la traccia da allineare con una traccia di riferimento (musica ed effetti, quindi funziona anche tra lingue diverse) in tre punti del film e imposta da solo ritardo e, per le fonti PAL/24 fps, il ridimensionamento del tempo. Indica l'affidabilità e si può annullare. *Automatic audio sync in the Multiplexer: delay and PAL/24 fps speed detection, with reliability and undo.*
