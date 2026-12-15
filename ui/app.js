@@ -806,18 +806,19 @@ function jobCard(j) {
   const stCls = j.status === 'done' && an.length ? 'done warn' : j.status;
   return `<div class="job ${j.status === 'running' ? 'running' : ''} ${an.length ? 'has-anom' : ''}" id="job-${j.id}">
     <div><div class="name"><span class="st ${stCls}">${st}</span>${esc(j.name)}</div>
-      <div class="meta" id="jm-${j.id}">${j.project.mux ? `⧉ Multiplexer · ${j.project.mux.sources.length} file` : esc(ENC[j.project.video.encoder]?.label || j.project.video.encoder)} · ${esc(j.project.container.toUpperCase())} · ${esc(baseName(j.project.output))}
+      <div class="meta" id="jm-${j.id}">${j.project.mux ? `⧉ Multiplexer · ${j.project.mux.sources.length} file` : esc(ENC[j.project.video.encoder]?.label || j.project.video.encoder)} · ${esc(j.project.container.toUpperCase())} ${j.status === 'done' ? '' : '· ' + esc(baseName(j.project.output))}
       ${j.status === 'running' || j.status === 'paused' ? ` · <b>${pct}%</b> · step ${j.step_index + 1}/${j.step_count} ${esc(j.step)} · ${j.fps ? j.fps.toFixed(1) + ' fps · ' : ''}ETA ${esc(j.eta)} · trascorso ${esc(j.elapsed)}` : ''}
-      ${j.status === 'done' ? ` · ${fmtBytes(j.output_size)}` : ''} <span id="je-${j.id}">${jobEstHtml(j)}</span></div></div>
+      ${j.status === 'done' ? ` · ${fmtBytes(j.output_size)}` : ''} <span id="je-${j.id}">${jobEstHtml(j)}</span></div>
+      ${j.status === 'done' ? `<div class="out-path" data-noi18n title="${esc(j.project.output)}">💾 ${esc(j.project.output)}</div>` : ''}</div>
     <div class="acts">
       <button class="btn sm ghost" data-act="jobUp" data-id="${j.id}" title="Su">▲</button>
       <button class="btn sm ghost" data-act="jobDown" data-id="${j.id}" title="Giù">▼</button>
       <button class="btn sm ghost" data-act="jobLog" data-id="${j.id}">Log</button>
       <button class="btn sm ghost" data-act="jobCmds" data-id="${j.id}">Comandi</button>
       ${j.status !== 'running' && j.status !== 'paused' ? `<button class="btn sm ghost" data-act="jobEdit" data-id="${j.id}">Modifica</button>` : ''}
-      ${['done', 'failed', 'cancelled'].includes(j.status) ? `<button class="btn sm ghost" data-act="jobReset" data-id="${j.id}">↻</button>` : ''}
-      ${j.status === 'done' ? `<button class="btn sm" data-act="jobOpen" data-id="${j.id}">📁</button>` : ''}
-      ${j.status !== 'running' && j.status !== 'paused' ? `<button class="btn sm danger" data-act="jobRemove" data-id="${j.id}">✕</button>` : ''}
+      ${['done', 'failed', 'cancelled'].includes(j.status) ? `<button class="btn sm ghost" data-act="jobReset" data-id="${j.id}" title="Rimetti in coda per rifarlo">↻</button>` : ''}
+      ${j.status === 'done' ? `<button class="btn sm" data-act="jobOpen" data-id="${j.id}" title="Apre la cartella con il file selezionato">📁 Cartella</button>` : ''}
+      ${j.status !== 'running' && j.status !== 'paused' ? `<button class="btn sm ghost" data-act="jobRemove" data-id="${j.id}" title="Toglie il lavoro dalla lista della coda. Il file su disco NON viene cancellato.">Togli dalla lista</button>` : ''}
     </div>
     <div class="bar"><i id="jb-${j.id}" style="width:${pct}%"></i></div>
     ${j.error ? `<div class="err">${esc(j.error)}</div>` : ''}
@@ -1591,7 +1592,11 @@ const ACTIONS = {
   async clearDone() { await invoke('queue_clear'); },
   async jobUp(a) { await invoke('queue_move', { id: +a.dataset.id, delta: -1 }); },
   async jobDown(a) { await invoke('queue_move', { id: +a.dataset.id, delta: 1 }); },
-  async jobRemove(a) { await invoke('queue_remove', { id: +a.dataset.id }); },
+  async jobRemove(a) {
+    const j = S.jobs.find((x) => x.id === +a.dataset.id);
+    await invoke('queue_remove', { id: +a.dataset.id });
+    if (j && j.status === 'done') toast(`Tolto dalla lista. Il file non è stato toccato: ${j.project.output}`, 'ok');
+  },
   async jobReset(a) { await invoke('queue_reset', { id: +a.dataset.id }); },
   async jobOpen(a) { const j = S.jobs.find((x) => x.id === +a.dataset.id); if (j) await invoke('open_path', { path: j.project.output, select: true }); },
   async muxSync(a) {

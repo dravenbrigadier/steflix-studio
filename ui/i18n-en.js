@@ -975,7 +975,13 @@ window.I18N_EN = {
 "l'oro del logo, da sala cinema": "the logo's gold, movie-theater style",
 "eclissi rossa, cremisi e brace": "red eclipse, crimson and embers",
 "bioluminescenza degli abissi": "deep-sea bioluminescence",
-"chiaro, ghiaccio e blu polare": "light, ice and polar blue"
+"chiaro, ghiaccio e blu polare": "light, ice and polar blue",
+"Togli dalla lista": "Remove from list",
+"Toglie il lavoro dalla lista della coda. Il file su disco NON viene cancellato.": "Removes the job from the queue list. The file on disk is NOT deleted.",
+"📁 Cartella": "📁 Folder",
+"Apre la cartella con il file selezionato": "Opens the folder with the file selected",
+"Rimetti in coda per rifarlo": "Put it back in the queue to redo it",
+"Tolto dalla lista. Il file non è stato toccato: {0}": "Removed from the list. The file was not touched: {0}"
 };
 window.I18N_TITLES_EN = {
 "Accelerazione <span class=\"acc\">hardware</span>": "Hardware <span class=\"acc\">acceleration</span>",
