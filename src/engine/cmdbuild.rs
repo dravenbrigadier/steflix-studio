@@ -203,6 +203,11 @@ pub fn output_dims(p: &Project) -> (u32, u32) {
     }
 }
 
+/// RTX Video HDR (NVEncC --vpp-ngx-truehdr): SDR → HDR10, solo HEVC/AV1 da sorgente SDR.
+pub fn truehdr_on(p: &Project) -> bool {
+    p.video.encoder == "nvencc" && p.video.options.get("vpp-ngx-truehdr").map(|v| v == "true").unwrap_or(false) && !source_is_hdr(p) && p.video.codec != "h264"
+}
+
 fn source_is_hdr(p: &Project) -> bool {
     p.media
         .as_ref()
@@ -1231,7 +1236,8 @@ fn rigaya_encode_args(p: &Project, piped: bool) -> Vec<String> {
         // in QVBR NVEncC/VCEEncC usano un tetto di bitrate predefinito basso che limita la qualità in 4K
         push(&mut a, &["--max-bitrate", "400000"]);
     }
-    if v.bit_depth >= 10 && v.codec != "h264" {
+    // l'HDR creato da RTX Video HDR richiede 10 bit
+    if (v.bit_depth >= 10 || truehdr_on(p)) && v.codec != "h264" {
         push(&mut a, &["--output-depth", "10"]);
     }
     if !v.profile.is_empty() {
@@ -1273,6 +1279,9 @@ fn rigaya_encode_args(p: &Project, piped: bool) -> Vec<String> {
         if h.dolby_vision && v.codec != "h264" {
             push(&mut a, &["--dolby-vision-rpu", "copy", "--dolby-vision-profile", "8.1"]);
         }
+    } else if truehdr_on(p) {
+        // SDR → HDR10 con RTX Video HDR: il file finale va dichiarato BT.2020 / PQ
+        push(&mut a, &["--colormatrix", "bt2020nc", "--colorprim", "bt2020", "--transfer", "smpte2084", "--colorrange", "limited"]);
     } else if !piped && !source_is_hdr(p) {
         // sorgente SDR: le informazioni colore (BT.709 ecc.) passano al file finale, utili alle TV
         push(&mut a, &["--colormatrix", "auto", "--colorprim", "auto", "--transfer", "auto", "--colorrange", "auto", "--chromaloc", "auto"]);
@@ -1934,6 +1943,20 @@ pub fn build_plan(p: &Project, s: &Settings) -> Result<Plan, String> {
     }
     if p.output.is_empty() {
         return Err("Nessun file di output".into());
+    }
+    if p.video.options.get("vpp-ngx-truehdr").map(|v| v == "true").unwrap_or(false) && !truehdr_on(p) {
+        let mut q = p.clone();
+        q.video.options.remove("vpp-ngx-truehdr");
+        let mut r = build_plan(&q, s)?;
+        let why = if p.video.encoder != "nvencc" {
+            "funziona solo con NVEncC"
+        } else if p.video.codec == "h264" {
+            "l'HDR richiede HEVC o AV1"
+        } else {
+            "il sorgente è già HDR"
+        };
+        r.warnings.push(format!("RTX Video HDR (SDR → HDR) ignorato: {why}."));
+        return Ok(r);
     }
     let segs = p.valid_segments();
     if !segs.is_empty() {

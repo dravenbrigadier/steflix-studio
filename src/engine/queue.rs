@@ -46,6 +46,9 @@ pub struct Job {
     /// Anomalie trovate durante la codifica o nel controllo del file finale
     #[serde(default)]
     pub anomalies: Vec<String>,
+    /// Pagella di qualità (VMAF) del file finale
+    #[serde(default)]
+    pub quality: Option<super::quality::QualityReport>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -320,6 +323,7 @@ impl Queue {
                 output_size: 0,
                 added: now_secs(),
                 anomalies: Vec::new(),
+                quality: None,
             });
             id
         };
@@ -356,6 +360,7 @@ impl Queue {
                     j.progress = 0.0;
                     j.error.clear();
                     j.anomalies.clear();
+                    j.quality = None;
                 }
             }
         }
@@ -459,6 +464,7 @@ impl Queue {
                             j.progress = 0.0;
                             j.error.clear();
                             j.anomalies.clear();
+                    j.quality = None;
                             (j.id, j.project.clone())
                         })
                     };
@@ -718,9 +724,46 @@ impl Queue {
             }
             Err(e) => self.add_anomaly(id, &format!("Impossibile analizzare il file finale: {e}")),
         }
+        // tempo della sola codifica (per le stime future), senza la pagella
+        let enc_secs = started.elapsed().as_secs_f64();
+        // pagella di qualità: confronto VMAF con l'originale in alcuni punti del film
+        if settings.quality_report && p.mux.is_none() {
+            self.log(id, &logf, "\n--- Pagella di qualità (VMAF) ---");
+            match super::quality::skip_reason(p) {
+                Some(r) => self.log(id, &logf, &format!("Saltata: {r}.")),
+                None => {
+                    let steps = plan.steps.len();
+                    let t0 = std::time::Instant::now();
+                    let prog = |pct: f64, msg: String| {
+                        self.set_progress(id, pct, "Pagella di qualità", steps, steps + 1, 0.0, "", &fmt_dur(t0.elapsed().as_secs_f64()), &msg);
+                    };
+                    match super::quality::run(p, settings, &self.cancel, &prog) {
+                        Ok(r) => {
+                            for x in &r.samples {
+                                self.log(id, &logf, &format!("  {}  VMAF {:.2}", super::quality::fmt_t(x.at), x.score));
+                            }
+                            self.log(id, &logf, &format!("Voto: {:.2} ({}) · campione peggiore {:.2} a {} · allineamento {} fotogrammi · {:.0}s", r.score, r.verdict, r.worst, super::quality::fmt_t(r.worst_at), r.offset, r.secs));
+                            self.log(id, &logf, &r.advice);
+                            if r.worst < 80.0 {
+                                self.add_anomaly(id, &format!("Qualità bassa in un tratto: VMAF {:.1} a {}.", r.worst, super::quality::fmt_t(r.worst_at)));
+                            }
+                            {
+                                let mut st = self.st.lock().unwrap();
+                                if let Some(j) = st.jobs.iter_mut().find(|j| j.id == id) {
+                                    j.quality = Some(r);
+                                }
+                            }
+                        }
+                        // il file è già completo: un'interruzione o un errore qui non rovinano il lavoro
+                        Err(_) if self.cancel.load(Ordering::SeqCst) => self.log(id, &logf, "Pagella interrotta."),
+                        Err(e) => self.log(id, &logf, &format!("Pagella non riuscita: {e}")),
+                    }
+                }
+            }
+        }
         self.log(id, &logf, &format!("\n✔ Completato in {} — {:.1} MB", fmt_dur(started.elapsed().as_secs_f64()), size as f64 / 1048576.0));
         // per le stime future di tempo e dimensione
-        super::stats::record(p, started.elapsed().as_secs_f64(), size);
+        super::stats::record(p, enc_secs, size);
         if !settings.keep_temp {
             let _ = std::fs::remove_dir_all(&plan.temp_dir);
         }

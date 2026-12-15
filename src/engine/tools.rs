@@ -43,6 +43,8 @@ pub struct Settings {
     pub update_auto: bool,
     /// Lingua dell'interfaccia: it (predefinita) | en
     pub language: String,
+    /// Pagella di qualità (VMAF) a fine lavoro
+    pub quality_report: bool,
     /// Tema grafico: obsidian (predefinito) | synthwave | matrix | gold | bloodmoon | abyss | arctic
     pub theme: String,
 }
@@ -70,6 +72,7 @@ impl Default for Settings {
             update_auto: true,
             language: "it".into(),
             theme: "obsidian".into(),
+            quality_report: true,
         }
     }
 }

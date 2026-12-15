@@ -94,6 +94,7 @@ The application builds the command lines, runs them in a queue, reads the progre
 - **Software encoders**: x265 and x264 (CLI or ffmpeg), SVT-AV1 (CLI or ffmpeg), VP9, ProRes, FFV1, or **stream copy**.
 - Rate control: CRF / CQ / QVBR, constant or variable bitrate, **2-pass**, **target size** in MB with minimum and maximum kbps limits.
 - **Automatic CRF**: encodes sample clips of the movie and measures quality with **VMAF** or SSIM to find the value that reaches the desired score.
+- **Film grain** (SVT-AV1): the encoder removes the grain and the player recreates it, giving a much smaller file at the same quality.
 - **Full option set** for every encoder, searchable, grouped, with a count of changed options.
 - **Parallel chunks**: the movie is split into pieces that are encoded at the same time and joined back without duplicate or missing frames.
 - **Several jobs at once** in the queue.
@@ -107,6 +108,7 @@ The application builds the command lines, runs them in a queue, reads the progre
 - Original/filtered preview and thumbnails across the movie.
 - **Automatic black-bar cropping**, also when a file is opened or a profile is applied.
 - Resizing with presets (2160p, 1440p, 1080p, 720p, 480p), deinterlacing (YADIF, BWDIF), denoising (hqdn3d, NLMeans), debanding, sharpening.
+- **NVIDIA RTX AI** (NVEncC): one-click **RTX Video Super Resolution** upscaling and **SDR → HDR10** conversion with RTX Video HDR.
 - **VapourSynth** custom scripts with ready-made presets (QTGMC, IVTC, KNLMeansCL, BM3D CUDA, DFTTest, f3kdb, CAS).
 
 ### Editor and cuts
@@ -144,6 +146,7 @@ The application builds the command lines, runs them in a queue, reads the progre
 - **Anomalies**: errors and warnings from the tools are reported while the job is running.
 - **Final file check**: after each job the output is analysed and compared with what was requested (audio tracks per language, subtitles, chapters, duration). If anything is missing, the job is marked *"Completed with anomalies"*.
 - **End-of-queue summary**: lists the successful files, the files with anomalies and the failed files.
+- **🎯 Quality report**: after each job the file is compared with the original (VMAF) at 6 points of the movie, with a score, a chart and bitrate advice.
 - **Time and size estimate**: for each job, and for the whole queue with the expected finish time. It learns from the jobs already done on your PC, so it gets more accurate over time.
 
 ### Multiplexer (mkvmerge)
@@ -247,6 +250,7 @@ src/engine/
   templates.rs         profiles and audio rules
   media.rs             file analysis (ffprobe), Blu-ray
   autoq.rs             automatic CRF (VMAF/SSIM)
+  quality.rs           end-of-job quality report (VMAF)
   hw.rs                hardware detection
   project.rs, tools.rs, util.rs
 ui/                    interface (plain HTML, CSS and JavaScript, no framework)

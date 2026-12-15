@@ -2,6 +2,14 @@
 
 🇮🇹 Le voci sono in italiano, con un riassunto in inglese. · 🇬🇧 Entries are in Italian with an English summary.
 
+## 1.0.6
+
+- **Pagella di qualità**: a fine lavoro il file viene confrontato con l'originale (VMAF) in 6 punti del film. In coda compare il voto; cliccandolo si apre la pagella con grafico, tratto peggiore e consiglio (alzare o abbassare il bitrate). Si può disattivare in *Impostazioni*. *Quality report: VMAF comparison with the original at the end of each job, with chart and advice.*
+- **Grana pellicola** per SVT-AV1: selettore Nessuna / Leggera / Media / Forte / Molto forte nella pagina *Video*. *Film grain synthesis for SVT-AV1.*
+- **IA NVIDIA RTX** nella pagina *Filtri* (NVEncC): upscaling RTX Video Super Resolution con un clic (→ 4K, 1440p, 1080p) e RTX Video HDR (SDR → HDR10) con 10 bit e metadati BT.2020/PQ impostati da soli. *One-click RTX Video Super Resolution and RTX Video HDR.*
+- **Coda**: "Togli dalla lista" al posto della X rossa (il file non viene mai cancellato), percorso completo del file finale, pulsante "Cartella". *Clearer queue buttons and full output path.*
+- Tolta l'opzione Maxine artifact reduction, non più presente nelle versioni recenti di NVEncC. *Removed an option dropped by recent NVEncC.*
+
 ## 1.0.5
 
 - **Stima di tempo e dimensione**: il riepilogo mostra quanto durerà la codifica e quanto peserà il file. La stima nasce dai lavori già fatti sul tuo PC (stesso encoder, preset e risoluzione simili): più lavori, più è precisa. Senza storico usa una stima di massima; con bitrate fisso il peso è esatto. *Time and size estimate, learned from your previous jobs.*

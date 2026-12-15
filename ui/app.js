@@ -194,6 +194,63 @@ function estSizeMB() {
 }
 
 
+// ── pagella di qualità ──
+const Q_CLASS = { ottima: 'q-top', 'molto buona': 'q-good', buona: 'q-ok', discreta: 'q-warn', scarsa: 'q-bad' };
+function fmtClock(s) { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
+function qualityBadge(j) {
+  const q = j.quality;
+  return `<button class="q-badge ${Q_CLASS[q.verdict] || ''}" data-act="jobQuality" data-id="${j.id}" title="Apri la pagella"><span>🎯 VMAF <b>${q.score.toFixed(1)}</b></span><span class="q-verd">${esc(q.verdict)}</span></button>`;
+}
+function qualityModalHtml(j) {
+  const q = j.quality;
+  const lo = Math.min(80, Math.floor(Math.min(...q.samples.map((x) => x.score)) - 2));
+  const bars = q.samples.map((x) => {
+    const h = Math.max(4, ((x.score - lo) / (100 - lo)) * 100);
+    const c = x.score >= 95 ? 'q-top' : x.score >= 93 ? 'q-good' : x.score >= 90 ? 'q-ok' : x.score >= 85 ? 'q-warn' : 'q-bad';
+    return `<div class="q-col"><div class="q-val">${x.score.toFixed(1)}</div><div class="q-bar-wrap"><div class="q-bar ${c}" style="height:${h}%"></div></div><div class="q-t" data-noi18n>${fmtClock(x.at)}</div></div>`;
+  }).join('');
+  return `<h2>🎯 Pagella di qualità · ${esc(j.name)}</h2>
+    <div class="q-head"><div class="q-score ${Q_CLASS[q.verdict] || ''}">${q.score.toFixed(1)}<small>VMAF</small></div>
+      <div><div class="q-verdict">Qualità ${esc(q.verdict)}</div><p class="muted" style="margin:4px 0 0">${esc(q.advice)}</p></div></div>
+    <div class="q-chart">${bars}</div>
+    <p class="hint">Punteggio VMAF in ${q.samples.length} punti del film (100 = identico all'originale). Tratto peggiore: <b>${q.worst.toFixed(1)}</b> a <span data-noi18n>${fmtClock(q.worst_at)}</span>. Scala: 95+ ottima · 93 molto buona · 90 buona · 85 discreta.</p>
+    <div class="foot"><button class="btn ghost" data-act="jobLog" data-id="${j.id}">Apri il log</button><button class="btn neon" data-act="closeModal">Chiudi</button></div>`;
+}
+
+// ── grana pellicola (SVT-AV1) ──
+const GRAIN_LEVELS = [['', 'Nessuna', 'la grana viene codificata così com\'è'], ['4', 'Leggera', 'film digitali, grana appena visibile'], ['8', 'Media', 'la maggior parte dei film su pellicola'], ['12', 'Forte', 'pellicola anni 60–80, Criterion e restauri'], ['18', 'Molto forte', '16 mm, pellicola molto granulosa']];
+function grainField(v) {
+  const cur = v.options?.['film-grain'] || '';
+  const known = GRAIN_LEVELS.some(([k]) => k === cur);
+  const lv = GRAIN_LEVELS.find(([k]) => k === cur);
+  return `<div class="field grain-field" style="margin-top:14px"><label>🎞 Grana pellicola (film grain sintetico)</label>
+    <div class="seg grain-seg">${GRAIN_LEVELS.map(([k, l]) => `<button class="${k === cur ? 'on' : ''}" data-act="setGrain" data-v="${k}">${l}</button>`).join('')}${known ? '' : `<button class="on" data-act="setGrain" data-v="${esc(cur)}">Personalizzata (${esc(cur)})</button>`}</div>
+    <span class="hint">${lv ? esc(lv[2]) + ' · ' : ''}L'encoder toglie la grana, ne salva una “ricetta” e il lettore la ricrea: a parità di qualità il file è molto più piccolo. Da usare solo su film con grana visibile.</span></div>`;
+}
+// ── IA NVIDIA RTX (NVEncC) ──
+function rtxCard(p) {
+  const f = p.filters, v = p.video;
+  const srcHdr = !!p.media?.video?.[0]?.hdr?.is_hdr;
+  const vsr = f.resize && f.resize_algo === 'ngx-vsr';
+  const thdr = v.options?.['vpp-ngx-truehdr'] === 'true';
+  const sh = p.media?.video?.[0]?.height || 0;
+  return `<div class="card rtx-card"><h3>IA NVIDIA RTX <span class="chip v">NVEncC</span></h3>
+    <div class="rtx-grid">
+      <div class="rtx-item ${vsr ? 'on' : ''}"><b>⬆ RTX Video Super Resolution</b>
+        <p>Ingrandisce con l'intelligenza artificiale della scheda video: molto più nitido di un ridimensionamento normale. Ideale per portare un 1080p a 4K o un DVD a 1080p.</p>
+        <div class="inline">${[[3840, '→ 4K'], [2560, '→ 1440p'], [1920, '→ 1080p']].map(([w, l]) => `<button class="btn sm ${vsr && f.width === w ? 'neon' : 'ghost'}" data-act="rtxUpscale" data-w="${w}">${l}</button>`).join('')}${vsr ? '<button class="btn sm ghost" data-act="rtxUpscale" data-w="0">Disattiva</button>' : ''}</div>
+        ${vsr && sh && f.width && sh >= (f.width * 9 / 16) - 8 ? '<div class="hint warn-t">Il sorgente è già a questa risoluzione o più grande: l\'IA non aggiunge dettaglio.</div>' : ''}
+      </div>
+      <div class="rtx-item ${thdr ? 'on' : ''}"><b>☀ RTX Video HDR (SDR → HDR10)</b>
+        <p>Trasforma un film SDR in HDR10 con l'IA: colori e luci più ampi sulle TV HDR. Il file esce a 10 bit, BT.2020 / PQ.</p>
+        <div class="inline">${srcHdr ? '<span class="hint">Il sorgente è già HDR: non serve.</span>' : v.codec === 'h264' ? '<span class="hint">Scegli HEVC o AV1 come codec: H.264 non supporta l\'HDR.</span>' : `<button class="btn sm ${thdr ? 'neon' : 'ghost'}" data-act="rtxHdr" data-v="${thdr ? '' : 'true'}">${thdr ? '✔ Attivo — disattiva' : 'Attiva'}</button>`}</div>
+        ${thdr && f.tonemap ? '<div class="hint warn-t">Il tone mapping HDR → SDR è attivo: disattivalo, altrimenti l\'effetto si annulla.</div>' : ''}
+      </div>
+    </div>
+    <div class="hint" style="margin-top:8px">Richiedono una scheda RTX e driver recenti. I filtri girano sulla GPU: “Filtri su GPU” viene attivato da solo.</div>
+  </div>`;
+}
+
 // ── temi grafici ──
 // [id, nome, descrizione, sfondo, superficie, testo, accento, secondo, terzo]
 const THEMES = [
@@ -426,6 +483,7 @@ function pgVideo() {
       ${has('level') ? field('Livello', txt('video.level', v.level, 'placeholder="auto"')) : ''}
     </div>
     ${quality ? `<div class="field" style="margin-top:14px"><label>${e.qlabel} · più basso = qualità migliore</label><div class="q-wrap"><input type="range" min="${e.q[0]}" max="${e.q[1]}" step="${e.q[2]}" data-k="video.quality" data-t="num" value="${v.quality}" data-live="qv"><div class="q-val" id="qv">${v.quality}</div><button class="btn sm neon-m" data-act="autoQ" title="Trova il valore giusto misurando la qualità su campioni del film">🎯 CRF automatico</button></div></div>` : ''}
+    ${['svtav1', 'ffmpeg_svtav1'].includes(v.encoder) ? grainField(v) : ''}
     ${bitrate ? `<div class="grid" style="margin-top:12px">
       ${field('Bitrate video (kbps)', num('video.bitrate', v.bitrate, 'min="50" step="50"'))}
       ${field('Bitrate massimo (kbps)', num('video.max_bitrate', v.max_bitrate, 'min="0" step="100" placeholder="0 = auto"'))}
@@ -511,6 +569,7 @@ function pgFilters() {
     </div>
     ${src ? `<div class="hint muted" style="margin-top:6px">Risultato: ${src.width - (f.crop.enabled ? f.crop.left + f.crop.right : 0)}×${src.height - (f.crop.enabled ? f.crop.top + f.crop.bottom : 0)}</div>` : ''}
   </div>
+  ${v.encoder === 'nvencc' ? rtxCard(p) : ''}
   <div class="card"><h3>Ridimensionamento</h3>
     <div class="grid">
       ${row('Attivo', chk('filters.resize', f.resize, true))}
@@ -809,7 +868,8 @@ function jobCard(j) {
       <div class="meta" id="jm-${j.id}">${j.project.mux ? `⧉ Multiplexer · ${j.project.mux.sources.length} file` : esc(ENC[j.project.video.encoder]?.label || j.project.video.encoder)} · ${esc(j.project.container.toUpperCase())} ${j.status === 'done' ? '' : '· ' + esc(baseName(j.project.output))}
       ${j.status === 'running' || j.status === 'paused' ? ` · <b>${pct}%</b> · step ${j.step_index + 1}/${j.step_count} ${esc(j.step)} · ${j.fps ? j.fps.toFixed(1) + ' fps · ' : ''}ETA ${esc(j.eta)} · trascorso ${esc(j.elapsed)}` : ''}
       ${j.status === 'done' ? ` · ${fmtBytes(j.output_size)}` : ''} <span id="je-${j.id}">${jobEstHtml(j)}</span></div>
-      ${j.status === 'done' ? `<div class="out-path" data-noi18n title="${esc(j.project.output)}">💾 ${esc(j.project.output)}</div>` : ''}</div>
+      ${j.status === 'done' ? `<div class="out-path" data-noi18n title="${esc(j.project.output)}">💾 ${esc(j.project.output)}</div>` : ''}
+      ${j.quality ? qualityBadge(j) : ''}</div>
     <div class="acts">
       <button class="btn sm ghost" data-act="jobUp" data-id="${j.id}" title="Su">▲</button>
       <button class="btn sm ghost" data-act="jobDown" data-id="${j.id}" title="Giù">▼</button>
@@ -910,6 +970,7 @@ function pgSettings() {
       ${field('Priorità processi', `<select id="setPrio">${[['idle', 'Bassa (idle)'], ['below_normal', 'Sotto il normale'], ['normal', 'Normale'], ['above_normal', 'Sopra il normale'], ['high', 'Alta']].map(([c, l]) => opt(c, l, s.priority)).join('')}</select>`)}
       ${field('Lingua predefinita tracce', `<input id="setLang" value="${esc(s.default_language || 'ita')}" list="langs2"><datalist id="langs2">${LANGS.map((l) => `<option value="${l}">`).join('')}</datalist>`)}
       ${row('Conserva file temporanei', `<input type="checkbox" id="setKeep" ${s.keep_temp ? 'checked' : ''}>`)}
+      ${row('Pagella di qualità a fine lavoro', `<input type="checkbox" id="setQReport" ${s.quality_report !== false ? 'checked' : ''}>`, 'confronto VMAF con l\'originale in 6 punti del film · qualche minuto in più')}
       ${row('Sovrascrivi output esistente', `<input type="checkbox" id="setOver" ${s.overwrite ? 'checked' : ''}>`)}
       ${field('Lavori in contemporanea nella coda', `<input type="number" id="setPar" min="1" max="8" value="${esc(s.parallel_jobs || 1)}">`)}
       ${row('Modalità sicura NVEncC/QSVEncC/VCEEncC sempre attiva', `<input type="checkbox" id="setSafe" ${s.nvenc_safe_mode ? 'checked' : ''}>`)}
@@ -1441,6 +1502,7 @@ const ACTIONS = {
     await invoke('export_template', { template: t, path });
     toast('Profilo esportato', 'ok');
   },
+  jobQuality(a) { const j = S.jobs.find((x) => x.id === +a.dataset.id); if (j?.quality) modal(qualityModalHtml(j)); },
   jobAnom(a) { const j = S.jobs.find((x) => x.id === +a.dataset.id); if (j) modal(anomModalHtml(j)); },
   async setTheme(a) {
     const id = a.dataset.themeId;
@@ -1712,6 +1774,22 @@ const ACTIONS = {
     S.pv.filtered = false;
     renderPage(); schedulePlan(); loadPreview();
   },
+  setGrain(a) {
+    const v = S.project.video; v.options = v.options || {};
+    const val = a.dataset.v;
+    if (val) { v.options['film-grain'] = val; v.options['film-grain-denoise'] = '1'; } else { delete v.options['film-grain']; delete v.options['film-grain-denoise']; }
+    renderPage(); schedulePlan();
+  },
+  rtxUpscale(a) {
+    const f = S.project.filters, w = +a.dataset.w;
+    if (w) { f.resize = true; f.width = w; f.height = 0; f.keep_aspect = true; f.resize_algo = 'ngx-vsr'; f.gpu_filters = true; } else { f.resize = false; f.resize_algo = 'lanczos'; }
+    renderPage(); schedulePlan();
+  },
+  rtxHdr(a) {
+    const p = S.project; p.video.options = p.video.options || {};
+    if (a.dataset.v) { p.video.options['vpp-ngx-truehdr'] = 'true'; p.filters.gpu_filters = true; p.filters.tonemap = false; if ((p.video.bit_depth || 8) < 10) p.video.bit_depth = 10; } else delete p.video.options['vpp-ngx-truehdr'];
+    renderPage(); schedulePlan();
+  },
   resizePreset(a) {
     const f = S.project.filters;
     f.resize = true; f.width = +a.dataset.w; f.height = 0; f.keep_aspect = true;
@@ -1779,6 +1857,7 @@ const ACTIONS = {
     s.priority = $('#setPrio').value;
     s.default_language = $('#setLang').value.trim() || 'und';
     s.keep_temp = $('#setKeep').checked;
+    s.quality_report = $('#setQReport').checked;
     s.overwrite = $('#setOver').checked;
     s.parallel_jobs = Math.max(1, Math.min(8, parseInt($('#setPar').value, 10) || 1));
     s.nvenc_safe_mode = $('#setSafe').checked;

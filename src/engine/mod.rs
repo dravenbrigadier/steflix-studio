@@ -5,6 +5,7 @@ pub mod hw;
 pub mod media;
 pub mod mux;
 pub mod project;
+pub mod quality;
 pub mod queue;
 pub mod stats;
 pub mod sync;

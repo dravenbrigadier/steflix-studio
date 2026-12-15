@@ -253,7 +253,6 @@ const NVENCC = [
   ] },
   { g: 'Filtri AI NVIDIA', o: [
     T('vpp-nvvfx-denoise', 'Maxine denoise', '', 'on, oppure strength=1'),
-    T('vpp-nvvfx-artifact-reduction', 'Maxine artifact reduction', '', 'on, oppure mode=0'),
     B('vpp-ngx-truehdr', 'RTX Video HDR (SDR→HDR)', false, '', true),
   ] },
   RIGAYA_VPP,

@@ -94,6 +94,7 @@ Il programma costruisce le righe di comando, le esegue in coda, legge l'avanzame
 - **Encoder software**: x265 e x264 (CLI o ffmpeg), SVT-AV1 (CLI o ffmpeg), VP9, ProRes, FFV1, oppure **copia** del video.
 - Modalità di qualità: CRF / CQ / QVBR, bitrate costante o variabile, **2 passate**, **dimensione obiettivo** in MB con limiti minimo e massimo di kbps.
 - **CRF automatico**: prova alcuni campioni del film e misura la qualità con **VMAF** o SSIM, per trovare il valore che raggiunge il punteggio voluto.
+- **Grana pellicola** (SVT-AV1): l'encoder toglie la grana e il lettore la ricrea; a parità di qualità il file è molto più piccolo.
 - **Opzioni complete** di ogni encoder, con ricerca, divise per gruppi e con il numero di opzioni modificate.
 - **Chunk paralleli**: il film viene diviso in pezzi codificati in contemporanea e poi riuniti senza doppioni né buchi.
 - **Più lavori in contemporanea** nella coda.
@@ -106,6 +107,7 @@ Il programma costruisce le righe di comando, le esegue in coda, legge l'avanzame
 ### Filtri e anteprima
 - Anteprima originale/filtrata e miniature lungo il film.
 - **Ritaglio automatico delle bande nere** (anche all'apertura del file o quando applichi un profilo), ridimensionamento con preset (2160p, 1440p, 1080p, 720p, 480p), deinterlacciamento (YADIF, BWDIF), denoise (hqdn3d, NLMeans), deband, nitidezza.
+- **IA NVIDIA RTX** (NVEncC): upscaling **RTX Video Super Resolution** e conversione **SDR → HDR10** con RTX Video HDR, con un clic.
 - **VapourSynth**: script personalizzati con preset pronti (QTGMC, IVTC, KNLMeansCL, BM3D CUDA, DFTTest, f3kdb, CAS).
 
 ### Editor e tagli
@@ -133,6 +135,7 @@ Il programma costruisce le righe di comando, le esegue in coda, legge l'avanzame
 - **Anomalie**: gli errori e gli avvisi degli strumenti vengono segnalati mentre il lavoro è in corso.
 - **Controllo del file finale**: a fine lavoro il file viene analizzato e confrontato con quanto richiesto (tracce audio per lingua, sottotitoli, capitoli, durata). Se manca qualcosa il lavoro risulta *"Completato con anomalie"*.
 - **Riepilogo a fine coda**: file riusciti, file con anomalie e file non riusciti.
+- **🎯 Pagella di qualità**: a fine lavoro il file viene confrontato con l'originale (VMAF) in 6 punti del film, con voto, grafico e consiglio sul bitrate.
 - **Stima di tempo e dimensione**: per ogni lavoro, e per tutta la coda con l'orario di fine. Impara dai lavori già fatti sul tuo PC, quindi diventa più precisa con l'uso.
 
 ### Multiplexer (mkvmerge)
@@ -225,6 +228,7 @@ src/engine/
   templates.rs         profili e regole audio
   media.rs             analisi dei file (ffprobe), Blu-ray
   autoq.rs             CRF automatico (VMAF/SSIM)
+  quality.rs           pagella di qualità a fine lavoro (VMAF)
   hw.rs                rilevamento hardware
   project.rs, tools.rs, util.rs
 ui/                    interfaccia (HTML, CSS e JavaScript senza framework)

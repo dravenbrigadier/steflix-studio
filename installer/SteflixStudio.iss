@@ -3,7 +3,7 @@
 
 #define AppName "Steflix Studio"
 #ifndef AppVer
-  #define AppVer "1.0.5"
+  #define AppVer "1.0.6"
 #endif
 #define AppExe "Steflix Studio.exe"
 
