@@ -18,6 +18,8 @@ pub struct Settings {
     pub temp_dir: String,
     /// Suffisso aggiunto al nome del file di output
     pub output_suffix: String,
+    /// Modello del nome del file finale (vuoto = nome originale + suffisso), es. "{titolo} ({anno}) {risoluzione} {codec}"
+    pub output_template: String,
     pub default_container: String,
     /// idle | below_normal | normal | above_normal | high
     pub priority: String,
@@ -57,6 +59,7 @@ impl Default for Settings {
             output_dir: String::new(),
             temp_dir: String::new(),
             output_suffix: "_orip".into(),
+            output_template: String::new(),
             default_container: "mkv".into(),
             priority: "below_normal".into(),
             keep_temp: false,

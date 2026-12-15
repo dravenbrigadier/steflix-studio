@@ -117,12 +117,16 @@ Il programma costruisce le righe di comando, le esegue in coda, legge l'avanzame
 - Ogni traccia: copia o conversione (AAC, Opus, AC-3, E-AC-3, FLAC, MP3, Vorbis, PCM), bitrate, canali (downmix 7.1 → 5.1, senza upmix), normalizzazione EBU R128, ritardo, lingua, titolo e traccia predefinita.
 - **Regole audio nei profili**: lingue da tenere in ordine (es. `ita,eng`), **una sola traccia per lingua** (la migliore) e **copia senza perdite** quando la traccia è già nel formato e nel bitrate giusti.
 - Audio e sottotitoli esterni (trascinali nella finestra), sottotitoli forzati e predefiniti, conversione per MP4.
+- **Sottotitoli forzati riconosciuti in automatico**: le tracce che coprono solo i tratti in lingua straniera vengono segnate come forzate (e predefinite, se nella lingua dell'audio).
 - Capitoli e allegati (font). La copertina si può escludere: alcuni lettori la mostrano come seconda traccia video.
 
 ### Sorgenti
 - Tutti i formati letti da ffmpeg (MKV, MP4, M2TS, TS, AVI…), anche da **cartelle di rete / NAS**.
 - **Blu-ray** (cartella BDMV) tramite la playlist principale.
 - **Batch**: più file insieme, con un profilo dedicato.
+
+### Nomi dei file
+- **Modello del nome** con {titolo}, {anno}, {risoluzione}, {codec}, {hdr}, {audio}…: "Sciarada.1963.FULL.HD.ITA.ENG" → `Sciarada (1963) 1080p HEVC ITA ENG.mkv`. Si possono creare sottocartelle (stile Plex/Jellyfin).
 
 ### Profili
 - Salvano encoder, qualità, opzioni, filtri (anche VapourSynth), contenitore e regole audio.
@@ -135,6 +139,7 @@ Il programma costruisce le righe di comando, le esegue in coda, legge l'avanzame
 - **Anomalie**: gli errori e gli avvisi degli strumenti vengono segnalati mentre il lavoro è in corso.
 - **Controllo del file finale**: a fine lavoro il file viene analizzato e confrontato con quanto richiesto (tracce audio per lingua, sottotitoli, capitoli, durata). Se manca qualcosa il lavoro risulta *"Completato con anomalie"*.
 - **Riepilogo a fine coda**: file riusciti, file con anomalie e file non riusciti.
+- **Niente sospensione del PC** mentre la coda lavora e **controllo dello spazio su disco**: prima di ogni lavoro e durante la codifica (pausa automatica se il disco si riempie).
 - **🎯 Pagella di qualità**: a fine lavoro il file viene confrontato con l'originale (VMAF) in 6 punti del film, con voto, grafico e consiglio sul bitrate.
 - **Stima di tempo e dimensione**: per ogni lavoro, e per tutta la coda con l'orario di fine. Impara dai lavori già fatti sul tuo PC, quindi diventa più precisa con l'uso.
 
@@ -229,6 +234,8 @@ src/engine/
   media.rs             analisi dei file (ffprobe), Blu-ray
   autoq.rs             CRF automatico (VMAF/SSIM)
   quality.rs           pagella di qualità a fine lavoro (VMAF)
+  naming.rs            nomi automatici dei file (modello)
+  forced.rs            riconoscimento dei sottotitoli forzati
   hw.rs                rilevamento hardware
   project.rs, tools.rs, util.rs
 ui/                    interfaccia (HTML, CSS e JavaScript senza framework)

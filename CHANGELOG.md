@@ -2,6 +2,13 @@
 
 🇮🇹 Le voci sono in italiano, con un riassunto in inglese. · 🇬🇧 Entries are in Italian with an English summary.
 
+## 1.0.7
+
+- **Niente sospensione durante la coda**: finché la coda è attiva Windows non va in sospensione (lo schermo può spegnersi). *The PC no longer goes to sleep while the queue is running.*
+- **Controllo dello spazio su disco**: prima di ogni lavoro si confronta il peso stimato con lo spazio libero; se non basta il lavoro non parte e compare un avviso. Durante la codifica, se restano meno di 1 GB, la coda va in pausa. *Disk space check before each job and pause when the disk is nearly full.*
+- **Nomi automatici dei file**: modello del nome in *Impostazioni* con {titolo}, {anno}, {risoluzione}, {codec}, {hdr}, {audio}… Titolo e anno vengono ricavati dal nome del file; si possono creare sottocartelle (stile Plex/Jellyfin). Il nome si aggiorna da solo quando cambi codec o risoluzione. *Automatic file names from a template, with subfolders.*
+- **Sottotitoli forzati**: all'apertura vengono riconosciute le tracce che coprono solo i tratti in lingua straniera (dalle statistiche di mkvmerge o dal titolo) e segnate come forzate; se sono nella lingua dell'audio diventano anche predefinite. Pulsante *Cerca sottotitoli forzati* per l'analisi completa del file. *Forced subtitle detection.*
+
 ## 1.0.6
 
 - **Pagella di qualità**: a fine lavoro il file viene confrontato con l'originale (VMAF) in 6 punti del film. In coda compare il voto; cliccandolo si apre la pagella con grafico, tratto peggiore e consiglio (alzare o abbassare il bitrate). Si può disattivare in *Impostazioni*. *Quality report: VMAF comparison with the original at the end of each job, with chart and advice.*

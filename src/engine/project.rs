@@ -482,6 +482,8 @@ impl Project {
             p.filters.height = 0;
         }
         p.media = Some(mi);
+        // sottotitoli forzati (tratti in lingua straniera): segnati e, se nella lingua dell'audio, predefiniti
+        let _ = super::forced::apply(&mut p);
         p.output = default_output(&p, settings);
         p
     }
@@ -521,7 +523,12 @@ pub fn default_output(p: &Project, settings: &Settings) -> String {
     } else {
         util::file_stem(src)
     };
-    let name = format!("{}{}.{}", stem, settings.output_suffix, container_ext(&p.container));
+    let base = if settings.output_template.trim().is_empty() {
+        format!("{}{}", stem, settings.output_suffix)
+    } else {
+        super::naming::render(&settings.output_template, p, &stem, &settings.output_suffix)
+    };
+    let name = format!("{}.{}", base, container_ext(&p.container));
     dir.join(name).display().to_string()
 }
 

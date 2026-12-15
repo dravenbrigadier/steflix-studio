@@ -113,12 +113,12 @@ const set = (o, path, v) => { const ks = path.split('.'); const last = ks.pop();
 const opt = (v, label, cur) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(label)}</option>`;
 const errMsg = (e) => (typeof e === 'string' ? e : e?.message || JSON.stringify(e));
 
-function toast(msg, kind = '') {
+function toast(msg, kind = '', ms = 0) {
   const d = document.createElement('div');
   d.className = 'toast ' + kind;
   d.textContent = msg;
   $('#toasts').appendChild(d);
-  setTimeout(() => d.remove(), kind === 'err' ? 8000 : 4000);
+  setTimeout(() => d.remove(), ms || (kind === 'err' ? 8000 : 4000));
 }
 
 function modal(html) {
@@ -172,7 +172,25 @@ function schedulePlan() {
   clearTimeout(planTimer);
   planTimer = setTimeout(refreshPlan, 220);
 }
+// nome automatico: con un modello attivo il nome segue codec, risoluzione, HDR… finché non lo modifichi a mano
+async function autoOutput() {
+  const p = S.project;
+  if (!S.settings?.output_template || !p?.source || p.mux) return;
+  const fresh = S.autoOutSrc !== p.source;
+  if (!fresh && p.output !== S.autoOut) return;
+  try {
+    const o = await invoke('default_output', { project: p });
+    S.autoOut = o; S.autoOutSrc = p.source;
+    if (o && o !== p.output) {
+      p.output = o;
+      const i = document.querySelector('[data-k="output"]');
+      if (i && document.activeElement !== i) i.value = o;
+    }
+  } catch (_) {}
+}
+
 async function refreshPlan() {
+  await autoOutput();
   try {
     S.plan = await invoke('plan', { project: S.project });
   } catch (e) {
@@ -193,6 +211,35 @@ function estSizeMB() {
   return ((vk + ak) * pl.duration) / 8 / 1024 * 1.01;
 }
 
+
+// ── sottotitoli forzati ──
+function subEvents(p, s) {
+  const st = p.media?.subtitles?.find((x) => x.order === s.order);
+  return st && st.events ? ` <span class="muted sub-ev" data-noi18n>· ${st.events}</span>` : '';
+}
+
+// ── modello del nome dei file ──
+const NAME_TOKENS = [['{titolo}', 'titolo'], ['{anno}', 'anno'], ['{risoluzione}', 'risoluzione'], ['{codec}', 'codec'], ['{hdr}', 'HDR'], ['{audio}', 'lingue audio'], ['{encoder}', 'encoder'], ['{nome}', 'nome originale'], ['{suffisso}', 'suffisso'], ['{data}', 'data']];
+const NAME_PRESETS = [['', 'Nome originale + suffisso'], ['{titolo} ({anno})', 'Titolo (Anno)'], ['{titolo} ({anno}) {risoluzione} {codec} {hdr} {audio}', 'Dettagliato'], ['{titolo} ({anno})/{titolo} ({anno})', 'Plex / Jellyfin (cartella per film)']];
+function nameTemplateField(s) {
+  const t = s.output_template || '';
+  return `<div class="field name-tpl" style="grid-column:1/-1"><label>Nome del file finale</label>
+    <div class="inline"><input id="setTpl" value="${esc(t)}" placeholder="vuoto = nome originale + suffisso" class="mono" data-noi18n></div>
+    <div class="tpl-chips">${NAME_TOKENS.map(([k, l]) => `<button type="button" class="chip-btn" data-act="tplToken" data-v="${k}" title="${esc(l)}" data-noi18n>${k}</button>`).join('')}</div>
+    <div class="tpl-presets"><span class="muted">Modelli pronti:</span> ${NAME_PRESETS.map(([v, l]) => `<button type="button" class="btn sm ghost" data-act="tplPreset" data-v="${esc(v)}">${l}</button>`).join('')}</div>
+    <div class="tpl-preview" id="tplPreview"></div>
+    <span class="hint">Titolo e anno vengono ricavati dal nome del file (“Wall.Street.1987.iTA.1080p” → Wall Street, 1987). Con / si creano sottocartelle. Il nome si aggiorna da solo quando cambi codec o risoluzione, finché non lo modifichi a mano.</span></div>`;
+}
+async function tplPreviewRefresh() {
+  const el = $('#tplPreview'); if (!el) return;
+  const tpl = $('#setTpl')?.value.trim() || '';
+  const sample = S.project?.source ? S.project : null;
+  if (!sample) { el.innerHTML = '<span class="muted">Apri un video per vedere l\'anteprima del nome.</span>'; return; }
+  try {
+    const o = await invoke('output_name_preview', { project: sample, template: tpl });
+    el.innerHTML = `<span class="muted">Esempio con il video aperto:</span> <b class="mono" data-noi18n>${esc(o)}</b>`;
+  } catch (e) { el.textContent = errMsg(e); }
+}
 
 // ── pagella di qualità ──
 const Q_CLASS = { ottima: 'q-top', 'molto buona': 'q-good', buona: 'q-ok', discreta: 'q-warn', scarsa: 'q-bad' };
@@ -403,6 +450,7 @@ function renderPage() {
   document.querySelector('.content')?.classList.toggle('wide', ['mux', 'updates'].includes(S.tab));
   if (S.tab === 'filters') drawCropGuide();
   if (S.tab === 'queue') { scrollLiveLog(); queueEstimatesRefresh(); }
+  if (S.tab === 'settings') tplPreviewRefresh();
   if (S.tab === 'editor') edEnsure();
   if (S.tab === 'mux') muxPreviewSoon();
 }
@@ -819,7 +867,7 @@ function pgSubs() {
   const p = S.project;
   const rows = p.subtitles.map((s, i) => `<tr class="${s.enabled ? '' : 'off'}">
     <td>${chk(`subtitles.${i}.enabled`, s.enabled, true)}</td>
-    <td class="info-cell">${s.external_path ? `<b>Esterno</b><br>${esc(baseName(s.external_path))}` : `<b>#${s.order + 1}</b> ${esc(s.codec)} ${s.text ? '<span class="chip g">testo</span>' : '<span class="chip a">grafico</span>'}`}</td>
+    <td class="info-cell">${s.external_path ? `<b>Esterno</b><br>${esc(baseName(s.external_path))}` : `<b>#${s.order + 1}</b> ${esc(s.codec)} ${s.text ? '<span class="chip g">testo</span>' : '<span class="chip a">grafico</span>'}${subEvents(p, s)}${(s.info || '').includes('forzati') ? ' <span class="chip v" title="Riconosciuti in automatico: compaiono solo nei tratti in lingua straniera">forzati</span>' : ''}`}</td>
     <td><input list="langs" data-k="subtitles.${i}.language" data-t="str" value="${esc(s.language)}" style="width:62px"></td>
     <td>${txt(`subtitles.${i}.title`, s.title)}</td>
     <td>${chk(`subtitles.${i}.default`, s.default)}</td>
@@ -828,7 +876,7 @@ function pgSubs() {
   </tr>`).join('');
   return `<h1 class="ptitle">Sotto<span class="acc">titoli</span></h1><p class="psub">Mantieni, aggiungi file esterni (SRT/ASS/SUP), imposta default/forced. In MP4 i testuali vengono convertiti in mov_text. Per imprimerli nel video vai su Filtri.</p>
   <datalist id="langs">${LANGS.map((l) => `<option value="${l}">`).join('')}</datalist>
-  <div class="card"><h3>Tracce <span class="right"><button class="btn sm" data-act="addSub">＋ File sottotitoli</button></span></h3>
+  <div class="card"><h3>Tracce <span class="right"><button class="btn sm" data-act="forcedScan" ${p.source && p.subtitles.some((x) => !x.external_path) ? '' : 'disabled'} title="Conta i sottotitoli di ogni traccia e riconosce quelle forzate (legge tutto il file)">${S.forcedBusy ? '⏳ Analisi in corso…' : '🔍 Cerca sottotitoli forzati'}</button> <button class="btn sm" data-act="addSub">＋ File sottotitoli</button></span></h3>
     ${p.subtitles.length ? `<table class="t"><thead><tr><th></th><th>Traccia</th><th>Lingua</th><th>Titolo</th><th>Default</th><th>Forced</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty">Nessun sottotitolo</div>'}
   </div>`;
 }
@@ -966,6 +1014,7 @@ function pgSettings() {
       ${field('Cartella di output predefinita', `<div class="inline"><input id="setOutDir" value="${esc(s.output_dir || '')}" placeholder="stessa del sorgente" class="mono"><button class="btn" data-act="pickDir" data-target="setOutDir">…</button></div>`)}
       ${field('Cartella temporanea', `<div class="inline"><input id="setTmpDir" value="${esc(s.temp_dir || '')}" placeholder="accanto all'output" class="mono"><button class="btn" data-act="pickDir" data-target="setTmpDir">…</button></div>`)}
       ${field('Suffisso nome output', `<input id="setSuffix" value="${esc(s.output_suffix ?? '_orip')}">`)}
+      ${nameTemplateField(s)}
       ${field('Contenitore predefinito', `<select id="setCont">${CONTAINERS.map(([c, l]) => opt(c, l, s.default_container)).join('')}</select>`)}
       ${field('Priorità processi', `<select id="setPrio">${[['idle', 'Bassa (idle)'], ['below_normal', 'Sotto il normale'], ['normal', 'Normale'], ['above_normal', 'Sopra il normale'], ['high', 'Alta']].map(([c, l]) => opt(c, l, s.priority)).join('')}</select>`)}
       ${field('Lingua predefinita tracce', `<input id="setLang" value="${esc(s.default_language || 'ita')}" list="langs2"><datalist id="langs2">${LANGS.map((l) => `<option value="${l}">`).join('')}</datalist>`)}
@@ -1038,6 +1087,7 @@ $('#page').addEventListener('input', (e) => {
   if (el.id === 'profSearch') { S.profSearch = el.value; const pos = el.selectionStart; renderPage(); const n = $('#profSearch'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
   if (el.id === 'optSearch') { S.optSearch = el.value; const pos = el.selectionStart; renderPage(); const n = $('#optSearch'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
   if (el.dataset.opt) { onOptChange(el); return; }
+  if (el.id === 'setTpl') { clearTimeout(S.tplT); S.tplT = setTimeout(tplPreviewRefresh, 200); return; }
   if (el.id === 'edTimeIn') return;
   if (el.id === 'pvPos') { S.pv.pos = +el.value; $('#pvTime').textContent = fmtTime((S.project.media?.duration || 0) * S.pv.pos); return; }
   if (el.type === 'range' || el.type === 'number' || el.type === 'text' || el.list || el.tagName === 'TEXTAREA') onFieldChange(el, true);
@@ -1502,6 +1552,27 @@ const ACTIONS = {
     await invoke('export_template', { template: t, path });
     toast('Profilo esportato', 'ok');
   },
+  async forcedScan() {
+    if (S.forcedBusy) return;
+    S.forcedBusy = true; renderPage();
+    toast('Analisi dei sottotitoli: viene letto tutto il file, con un film su NAS può richiedere qualche minuto…');
+    try {
+      const r = await invoke('forced_scan', { project: S.project });
+      S.project = r.project;
+      if (r.found.length) modal(`<h2>🔍 Sottotitoli forzati</h2><ul class="anom-list">${r.found.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><div class="foot"><button class="btn neon" data-act="closeModal">OK</button></div>`);
+      else toast('Nessuna traccia di sottotitoli forzati trovata.', 'ok');
+    } catch (e) { toast(errMsg(e), 'err'); }
+    S.forcedBusy = false; renderPage(); schedulePlan();
+  },
+  tplToken(a) {
+    const i = $('#setTpl'); if (!i) return;
+    const pos = i.selectionStart ?? i.value.length;
+    const add = (pos > 0 && i.value[pos - 1] !== ' ' && i.value[pos - 1] !== '/' ? ' ' : '') + a.dataset.v;
+    i.value = i.value.slice(0, pos) + add + i.value.slice(pos);
+    i.focus(); i.setSelectionRange(pos + add.length, pos + add.length);
+    tplPreviewRefresh();
+  },
+  tplPreset(a) { const i = $('#setTpl'); if (i) { i.value = a.dataset.v; tplPreviewRefresh(); } },
   jobQuality(a) { const j = S.jobs.find((x) => x.id === +a.dataset.id); if (j?.quality) modal(qualityModalHtml(j)); },
   jobAnom(a) { const j = S.jobs.find((x) => x.id === +a.dataset.id); if (j) modal(anomModalHtml(j)); },
   async setTheme(a) {
@@ -1611,6 +1682,7 @@ const ACTIONS = {
     const r = await dlgOpen({ multiple: false, filters: [{ name: 'Progetto Steflix Studio', extensions: ['orip', 'json'] }] });
     if (!r) return;
     S.project = await invoke('load_project', { path: r });
+    S.autoOutSrc = S.project.source; S.autoOut = null;
     S.pv.img = null;
     renderTop(); renderPage(); schedulePlan();
     toast('Progetto caricato', 'ok');
@@ -1808,7 +1880,7 @@ const ACTIONS = {
     const r = await dlgSave({ defaultPath: S.project.output || 'output.' + ext, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
     if (r) { S.project.output = r; renderPage(); schedulePlan(); }
   },
-  async resetOutput() { S.project.output = await invoke('default_output', { project: S.project }); renderPage(); schedulePlan(); },
+  async resetOutput() { S.project.output = await invoke('default_output', { project: S.project }); S.autoOut = S.project.output; S.autoOutSrc = S.project.source; renderPage(); schedulePlan(); },
   async addAudio() {
     const r = await dlgOpen({ multiple: true, filters: [{ name: 'Audio', extensions: AUDIO_EXT }] });
     if (!r) return;
@@ -1853,6 +1925,7 @@ const ACTIONS = {
     s.output_dir = $('#setOutDir').value.trim();
     s.temp_dir = $('#setTmpDir').value.trim();
     s.output_suffix = $('#setSuffix').value;
+    s.output_template = $('#setTpl').value.trim();
     s.default_container = $('#setCont').value;
     s.priority = $('#setPrio').value;
     s.default_language = $('#setLang').value.trim() || 'und';
@@ -2318,6 +2391,8 @@ listen('queue', (ev) => {
     const meta = $('#jm-' + p.id);
     if (meta && j) meta.innerHTML = `${j.project.mux ? '⧉ Multiplexer' : esc(ENC[j.project.video.encoder]?.label || '')} · ${esc(j.project.container.toUpperCase())} · ${esc(baseName(j.project.output))} · <b>${p.progress.toFixed(1)}%</b> · step ${p.step_index + 1}/${p.step_count} ${esc(p.step)} · ${p.fps ? p.fps.toFixed(1) + ' fps · ' : ''}ETA ${esc(p.eta)} · trascorso ${esc(p.elapsed)}`;
     renderStatus(p.line);
+  } else if (p.kind === 'notice') {
+    toast('⚠ ' + p.msg, p.level || 'err', 12000);
   } else if (p.kind === 'log') {
     const arr = (S.logs[p.id] = S.logs[p.id] || []);
     arr.push(p.line);

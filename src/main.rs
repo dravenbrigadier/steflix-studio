@@ -195,6 +195,41 @@ fn default_output(state: State<'_, AppState>, project: Project) -> String {
     project::default_output(&project, &state.settings())
 }
 
+#[derive(Serialize)]
+struct ForcedScan {
+    project: Project,
+    found: Vec<String>,
+}
+
+/// Ricerca dei sottotitoli forzati con conteggio completo dei sottotitoli di ogni traccia.
+#[tauri::command]
+async fn forced_scan(state: State<'_, AppState>, project: Project) -> Result<ForcedScan, String> {
+    let s = state.settings();
+    blocking(move || {
+        let mut p = project;
+        let path = engine::project::plain_source(&p.source).to_string();
+        let counts = engine::forced::count_events(&s, &path)?;
+        if let Some(mi) = p.media.as_mut() {
+            for st in mi.subtitles.iter_mut() {
+                if let Some((_, n)) = counts.iter().find(|(i, _)| *i == st.index) {
+                    st.events = *n;
+                }
+            }
+        }
+        let found = engine::forced::apply(&mut p);
+        Ok(ForcedScan { project: p, found })
+    })
+    .await
+}
+
+/// Anteprima del nome con un modello non ancora salvato (Impostazioni).
+#[tauri::command]
+fn output_name_preview(state: State<'_, AppState>, project: Project, template: String) -> String {
+    let mut s = state.settings();
+    s.output_template = template;
+    project::default_output(&project, &s)
+}
+
 // ───────────── progetti & template ─────────────
 
 #[tauri::command]
@@ -531,6 +566,8 @@ fn main() {
             auto_quality_cancel,
             plan,
             default_output,
+            output_name_preview,
+            forced_scan,
             save_project,
             load_project,
             list_templates,

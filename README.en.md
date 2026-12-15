@@ -124,12 +124,16 @@ The application builds the command lines, runs them in a queue, reads the progre
   - **One track per language** (the best one).
   - **Lossless copy** when a track already has the right format and bitrate.
 - External audio and subtitle files (drag them onto the window), forced and default subtitles, conversion for MP4.
+- **Automatic forced subtitle detection**: tracks that only cover the foreign-language parts are marked as forced (and default, when in the audio language).
 - Chapters and attachments (fonts). The cover image can be excluded, because some players show it as a second video track.
 
 ### Sources
 - Every format ffmpeg can read (MKV, MP4, M2TS, TS, AVI…), including **network shares / NAS**.
 - **Blu-ray** (BDMV folder) through the main playlist.
 - **Batch mode**: many files at once, with a dedicated profile.
+
+### File names
+- **Name template** with {titolo} (title), {anno} (year), {risoluzione}, {codec}, {hdr}, {audio}…: "Sciarada.1963.FULL.HD.ITA.ENG" → `Sciarada (1963) 1080p HEVC ITA ENG.mkv`. Subfolders can be created (Plex/Jellyfin style).
 
 ### Profiles
 - A profile stores the encoder, quality, options, filters (including VapourSynth), container and audio rules.
@@ -146,6 +150,7 @@ The application builds the command lines, runs them in a queue, reads the progre
 - **Anomalies**: errors and warnings from the tools are reported while the job is running.
 - **Final file check**: after each job the output is analysed and compared with what was requested (audio tracks per language, subtitles, chapters, duration). If anything is missing, the job is marked *"Completed with anomalies"*.
 - **End-of-queue summary**: lists the successful files, the files with anomalies and the failed files.
+- **No PC sleep** while the queue is running, plus a **disk space check**: before each job and during encoding (automatic pause if the disk fills up).
 - **🎯 Quality report**: after each job the file is compared with the original (VMAF) at 6 points of the movie, with a score, a chart and bitrate advice.
 - **Time and size estimate**: for each job, and for the whole queue with the expected finish time. It learns from the jobs already done on your PC, so it gets more accurate over time.
 
@@ -251,6 +256,8 @@ src/engine/
   media.rs             file analysis (ffprobe), Blu-ray
   autoq.rs             automatic CRF (VMAF/SSIM)
   quality.rs           end-of-job quality report (VMAF)
+  naming.rs            automatic file names (template)
+  forced.rs            forced subtitle detection
   hw.rs                hardware detection
   project.rs, tools.rs, util.rs
 ui/                    interface (plain HTML, CSS and JavaScript, no framework)

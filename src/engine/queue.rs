@@ -60,7 +60,13 @@ pub enum QueueEvent {
     Progress { id: u64, progress: f64, step: String, step_index: usize, step_count: usize, fps: f64, eta: String, elapsed: String, line: String },
     #[serde(rename = "log")]
     Log { id: u64, line: String },
+    /// Avviso da mostrare subito all'utente (es. spazio su disco esaurito)
+    #[serde(rename = "notice")]
+    Notice { msg: String, level: String },
 }
+
+/// Spazio minimo da lasciare libero durante la codifica: sotto questa soglia la coda va in pausa.
+const LOW_SPACE: u64 = 1_073_741_824;
 
 pub type Emitter = Arc<dyn Fn(QueueEvent) + Send + Sync>;
 
@@ -444,6 +450,48 @@ impl Queue {
         self.cancel.store(false, Ordering::SeqCst);
         self.stop_after.store(false, Ordering::SeqCst);
         self.persist_and_emit();
+        // guardiano: niente sospensione del PC finché la coda è attiva, e sorveglianza dello spazio su disco
+        {
+            let q = self.clone();
+            let loader = settings_loader.clone();
+            std::thread::spawn(move || {
+                util::keep_awake(true);
+                loop {
+                    std::thread::sleep(std::time::Duration::from_secs(15));
+                    let (running, paused, outs) = {
+                        let st = q.st.lock().unwrap();
+                        let outs: Vec<(u64, String)> = st.jobs.iter().filter(|j| j.status == JobStatus::Running).map(|j| (j.id, j.project.output.clone())).collect();
+                        (st.running, st.paused, outs)
+                    };
+                    if !running {
+                        break;
+                    }
+                    if paused || outs.is_empty() {
+                        continue;
+                    }
+                    let tmp = loader().temp_dir;
+                    for (id, out) in outs {
+                        let mut places = vec![out.clone()];
+                        if !tmp.is_empty() {
+                            places.push(tmp.clone());
+                        }
+                        let low = places.iter().find_map(|pl| util::free_space(pl).filter(|f| *f < LOW_SPACE).map(|f| (pl.clone(), f)));
+                        if let Some((pl, free)) = low {
+                            let msg = format!(
+                                "Spazio su disco quasi esaurito su {} ({} liberi): coda in pausa. Libera spazio e premi Riprendi.",
+                                util::drive_label(&pl),
+                                util::fmt_gb(free)
+                            );
+                            q.pause(true);
+                            q.add_anomaly(id, &msg);
+                            (q.emit)(QueueEvent::Notice { msg, level: "err".into() });
+                            break;
+                        }
+                    }
+                }
+                util::keep_awake(false);
+            });
+        }
         // più job contemporanei: un worker per job, ognuno prende il prossimo in attesa
         let workers = settings_loader().parallel_jobs.clamp(1, 4) as usize;
         let active = Arc::new(std::sync::atomic::AtomicUsize::new(workers));
@@ -471,7 +519,7 @@ impl Queue {
                     let Some((id, project)) = next else { break };
                     q.persist_and_emit();
                     let settings = loader();
-                    let result = q.run_job(id, &project, &settings);
+                    let result = q.space_check(id, &project, &settings).and_then(|_| q.run_job(id, &project, &settings));
                     {
                         let mut st = q.st.lock().unwrap();
                         st.pids.remove(&id);
@@ -518,6 +566,34 @@ impl Queue {
                 }
             });
         }
+    }
+
+    /// Prima di iniziare: c'è abbastanza spazio per il file finale (e per i temporanei)?
+    fn space_check(&self, id: u64, p: &Project, settings: &Settings) -> Result<(), String> {
+        if p.mux.is_some() {
+            return Ok(());
+        }
+        let est = super::stats::estimate(p, p.effective_bitrate());
+        let est_b = (est.size_mb.max(0.0) * 1_048_576.0) as u64;
+        let out_drive = util::drive_label(&p.output);
+        let tmp_dir = if settings.temp_dir.is_empty() { util::parent_dir(&p.output).display().to_string() } else { settings.temp_dir.clone() };
+        // codifica in più passaggi (video temporaneo + unione finale) sullo stesso disco: serve circa il doppio
+        let multi = cmdbuild::build_plan(p, settings).map(|pl| pl.steps.len() > 1).unwrap_or(false);
+        let same = util::drive_label(&tmp_dir) == out_drive;
+        let need = if est_b == 0 { LOW_SPACE * 2 } else { (est_b as f64 * if multi && same { 2.0 } else { 1.1 }) as u64 + LOW_SPACE };
+        let Some(free) = util::free_space(&p.output) else { return Ok(()) };
+        if free < need {
+            let msg = format!(
+                "Spazio insufficiente su {out_drive}: servono circa {}{}, liberi {}. Libera spazio o cambia cartella di destinazione, poi premi ↻.",
+                util::fmt_gb(need),
+                if est_b == 0 { " (stima minima)" } else { "" },
+                util::fmt_gb(free)
+            );
+            (self.emit)(QueueEvent::Notice { msg: format!("{}: {msg}", p.name), level: "err".into() });
+            let _ = id;
+            return Err(msg);
+        }
+        Ok(())
     }
 
     /// Stima di tempo e dimensione per i job non ancora completati

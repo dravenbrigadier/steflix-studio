@@ -72,6 +72,8 @@ pub struct SubStream {
     pub forced: bool,
     /// true per sottotitoli testuali (srt/ass/...), false per bitmap (PGS/VobSub)
     pub text: bool,
+    /// Numero di sottotitoli nella traccia (statistiche di mkvmerge o conteggio completo; 0 = sconosciuto)
+    pub events: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -127,6 +129,17 @@ fn tag(v: &Value, k: &str) -> String {
     if let Some(obj) = t.as_object() {
         for (key, val) in obj {
             if key.eq_ignore_ascii_case(k) {
+                return val.as_str().unwrap_or("").to_string();
+            }
+        }
+    }
+    String::new()
+}
+/// Tag il cui nome inizia con `prefix` (mkvmerge scrive es. "NUMBER_OF_FRAMES-eng").
+fn tag_prefix(v: &Value, prefix: &str) -> String {
+    if let Some(obj) = v["tags"].as_object() {
+        for (key, val) in obj {
+            if key.to_uppercase().starts_with(prefix) {
                 return val.as_str().unwrap_or("").to_string();
             }
         }
@@ -291,6 +304,7 @@ pub fn parse_ffprobe(path: &str, json: &str, frame_json: Option<&str>) -> Result
                         default: disp(st, "default"),
                         forced: disp(st, "forced"),
                         text,
+                        events: tag_prefix(st, "NUMBER_OF_FRAMES").trim().parse().unwrap_or(0),
                     });
                     so += 1;
                 }

@@ -373,7 +373,7 @@ fn color_tags(p: &Project) -> Vec<String> {
     a
 }
 
-fn hdr_keep(p: &Project) -> Option<super::media::HdrInfo> {
+pub fn hdr_keep(p: &Project) -> Option<super::media::HdrInfo> {
     if !p.video.hdr_passthrough || p.filters.tonemap {
         return None;
     }

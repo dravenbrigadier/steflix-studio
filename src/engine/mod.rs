@@ -1,9 +1,11 @@
 pub mod appupdate;
 pub mod autoq;
 pub mod cmdbuild;
+pub mod forced;
 pub mod hw;
 pub mod media;
 pub mod mux;
+pub mod naming;
 pub mod project;
 pub mod quality;
 pub mod queue;

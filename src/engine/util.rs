@@ -297,3 +297,86 @@ pub fn fmt_epoch(secs: u64) -> String {
     let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
     format!("{y:04}-{m:02}-{d:02} {:02}:{:02} UTC", rem / 3600, (rem % 3600) / 60)
 }
+
+// ───────────────────────────── spazio su disco e sospensione ─────────────────────────────
+
+#[cfg(windows)]
+mod winsys {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetDiskFreeSpaceExW(dir: *const u16, avail: *mut u64, total: *mut u64, free: *mut u64) -> i32;
+        fn SetThreadExecutionState(flags: u32) -> u32;
+    }
+    pub fn free_space(dir: &str) -> Option<u64> {
+        let w: Vec<u16> = dir.encode_utf16().chain(std::iter::once(0)).collect();
+        let (mut a, mut t, mut f) = (0u64, 0u64, 0u64);
+        let ok = unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut a, &mut t, &mut f) };
+        if ok != 0 { Some(a) } else { None }
+    }
+    const ES_CONTINUOUS: u32 = 0x8000_0000;
+    const ES_SYSTEM_REQUIRED: u32 = 0x0000_0001;
+    /// Vale per il thread che la chiama, finché non viene revocata o il thread termina.
+    pub fn keep_awake(on: bool) {
+        unsafe {
+            SetThreadExecutionState(if on { ES_CONTINUOUS | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS });
+        }
+    }
+}
+
+/// Spazio libero (byte) sul disco che contiene `path` (file o cartella, anche non ancora esistente).
+pub fn free_space(path: &str) -> Option<u64> {
+    // risale fino a una cartella esistente
+    let mut dir = std::path::PathBuf::from(path);
+    if !dir.is_dir() {
+        dir = parent_dir(path);
+    }
+    while !dir.exists() {
+        match dir.parent() {
+            Some(p) if p != dir => dir = p.to_path_buf(),
+            _ => return None,
+        }
+    }
+    let d = dir.display().to_string();
+    #[cfg(windows)]
+    {
+        winsys::free_space(&d)
+    }
+    #[cfg(not(windows))]
+    {
+        let o = std::process::Command::new("df").args(["-Pk", &d]).output().ok()?;
+        let s = String::from_utf8_lossy(&o.stdout);
+        let line = s.lines().nth(1)?;
+        let kb: u64 = line.split_whitespace().nth(3)?.parse().ok()?;
+        Some(kb * 1024)
+    }
+}
+
+/// Disco (o condivisione di rete) di un percorso, per i messaggi: "E:\", "\\NAS\Film", "/mnt".
+pub fn drive_label(path: &str) -> String {
+    let p = path.replace('/', "\\");
+    if let Some(rest) = p.strip_prefix("\\\\") {
+        let parts: Vec<&str> = rest.split('\\').filter(|x| !x.is_empty()).take(2).collect();
+        return format!("\\\\{}", parts.join("\\"));
+    }
+    if p.len() >= 2 && p.as_bytes()[1] == b':' {
+        return format!("{}\\", &p[..2].to_uppercase());
+    }
+    parent_dir(path).display().to_string()
+}
+
+/// Impedisce che Windows vada in sospensione (lo schermo può comunque spegnersi).
+/// Va chiamata e revocata dallo stesso thread.
+pub fn keep_awake(on: bool) {
+    #[cfg(windows)]
+    winsys::keep_awake(on);
+    #[cfg(not(windows))]
+    let _ = on;
+}
+
+pub fn fmt_gb(bytes: u64) -> String {
+    if bytes < 1_073_741_824 {
+        format!("{} MB", bytes / 1_048_576)
+    } else {
+        format!("{:.1} GB", bytes as f64 / 1_073_741_824.0)
+    }
+}
