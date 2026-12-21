@@ -2,6 +2,11 @@
 
 🇮🇹 Le voci sono in italiano, con un riassunto in inglese. · 🇬🇧 Entries are in Italian with an English summary.
 
+## 1.0.8
+
+- **Nuove lingue: francese, tedesco e spagnolo**, oltre a italiano e inglese. Si scelgono in *Impostazioni* o con il selettore IT · EN · FR · DE · ES in basso a sinistra; il programma parte sempre in italiano finché non scegli un'altra lingua. Sono tradotti anche i messaggi del motore (anomalie, avvisi, errori). *New languages: French, German and Spanish.*
+- Date e orari (fine prevista della coda) nel formato della lingua scelta. *Dates and times follow the chosen language.*
+
 ## 1.0.7
 
 - **Niente sospensione durante la coda**: finché la coda è attiva Windows non va in sospensione (lo schermo può spegnersi). *The PC no longer goes to sleep while the queue is running.*

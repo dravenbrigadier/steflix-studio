@@ -420,7 +420,7 @@ table.t td.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12p
 /* ─── selettore lingua ─── */
 .side-ver { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .lang-sw { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
-.lang-sw button { background: transparent; border: 0; color: var(--mute); font: 600 10.5px var(--mono); padding: 2px 7px; cursor: pointer; }
+.lang-sw button { background: transparent; border: 0; color: var(--mute); font: 600 10px var(--mono); padding: 2px 4px; cursor: pointer; }
 .lang-sw button.on { background: rgba(var(--cyan-rgb),  .15); color: var(--cyan); }
 
 /* ─── sincronizzazione automatica (Multiplexer) ─── */
@@ -432,7 +432,7 @@ table.t td.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12p
 .mx-sync-pts .off { opacity: .45; }
 
 /* ─── stime di tempo e dimensione ─── */
-.stat .est-sub { font-size: 10.5px; font-weight: 400; color: var(--mute); margin-top: 2px; letter-spacing: 0; text-transform: none; }
+.stat .est-sub { white-space: normal; overflow: visible; font-size: 10.5px; font-weight: 400; color: var(--mute); margin-top: 2px; letter-spacing: 0; text-transform: none; }
 .est-job { margin-left: 6px; padding: 1px 7px; border-radius: 6px; border: 1px solid rgba(var(--cyan-rgb),  .3); color: var(--cyan); font-size: 11.5px; white-space: nowrap; }
 .queue-eta { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: rgba(var(--cyan-rgb),  .06); border: 1px solid rgba(var(--cyan-rgb),  .25); font-size: 13px; }
 

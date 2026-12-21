@@ -379,8 +379,8 @@ function queueEtaHtml() {
   waiting.forEach((j) => { const e = QEST.map[j.id]; if (e && e.secs > 0) secs += e.secs; else unknown++; });
   if (!secs || (!run && !waiting.length)) return '';
   const end = new Date(Date.now() + secs * 1000);
-  const hhmm = end.toLocaleTimeString(I18N.lang === 'en' ? 'en-GB' : 'it-IT', { hour: '2-digit', minute: '2-digit' });
-  const day = end.toDateString() !== new Date().toDateString() ? (end.getDate() === new Date(Date.now() + 86400000).getDate() ? ' domani' : ' ' + end.toLocaleDateString(I18N.lang === 'en' ? 'en-GB' : 'it-IT')) : '';
+  const hhmm = end.toLocaleTimeString(i18nLocale(), { hour: '2-digit', minute: '2-digit' });
+  const day = end.toDateString() !== new Date().toDateString() ? (end.getDate() === new Date(Date.now() + 86400000).getDate() ? ' domani' : ' ' + end.toLocaleDateString(i18nLocale())) : '';
   return `<div class="queue-eta">⏱ Tempo rimanente stimato: <b>${fmtLen(secs)}</b> · fine verso le <b>${hhmm}${day}</b>${unknown ? ` <span class="muted">(${unknown} senza stima)</span>` : ''}${S.running ? '' : ' <span class="muted">· a coda avviata</span>'}</div>`;
 }
 
@@ -420,7 +420,7 @@ function renderNav() {
     <div>ffmpeg: ${ff ? (ff.found ? '<span class="ok">● trovato</span>' : '<span class="ko">● mancante</span>') : '…'}</div>
     <div>Encoder GPU: ${enc == null ? '<span class="muted">non rilevati</span>' : `<span class="${enc ? 'ok' : 'ko'}">● ${enc} attivi</span>`}</div>
     <div class="side-ver"><span class="muted">v${esc(S.info?.version || '')}</span>
-      <span class="lang-sw" data-noi18n title="Lingua / Language"><button class="${I18N.lang === 'it' ? 'on' : ''}" data-act="setLang" data-l="it">IT</button><button class="${I18N.lang === 'en' ? 'on' : ''}" data-act="setLang" data-l="en">EN</button></span></div>`;
+      <span class="lang-sw" data-noi18n title="Lingua · Language · Langue · Sprache · Idioma">${I18N_LANGS.map(([c, n, a]) => `<button class="${I18N.lang === c ? 'on' : ''}" data-act="setLang" data-l="${c}" title="${n}">${a}</button>`).join('')}</span></div>`;
 }
 $('#nav').addEventListener('click', (e) => {
   const it = e.target.closest('[data-tab]');
@@ -1009,7 +1009,7 @@ function pgSettings() {
   </div>
   <div class="card"><h3>Generale</h3>
     <div class="grid g2">
-      ${field('Lingua dell\'interfaccia', `<select id="setUiLang" data-noi18n>${[['it', 'Italiano'], ['en', 'English']].map(([v, l]) => opt(v, l, I18N.lang)).join('')}</select><span class="hint">Il programma parte sempre in italiano finché non scegli un'altra lingua.</span>`)}
+      ${field('Lingua dell\'interfaccia', `<select id="setUiLang" data-noi18n>${I18N_LANGS.map(([v, l]) => opt(v, l, I18N.lang)).join('')}</select><span class="hint">Il programma parte sempre in italiano finché non scegli un'altra lingua.</span>`)}
       <div class="field" style="grid-column:1/-1"><label>Tema grafico</label>${themePickerHtml()}<span class="hint">Il tema cambia subito e resta salvato; il layout non cambia.</span></div>
       ${field('Cartella di output predefinita', `<div class="inline"><input id="setOutDir" value="${esc(s.output_dir || '')}" placeholder="stessa del sorgente" class="mono"><button class="btn" data-act="pickDir" data-target="setOutDir">…</button></div>`)}
       ${field('Cartella temporanea', `<div class="inline"><input id="setTmpDir" value="${esc(s.temp_dir || '')}" placeholder="accanto all'output" class="mono"><button class="btn" data-act="pickDir" data-target="setTmpDir">…</button></div>`)}

@@ -1070,7 +1070,11 @@ window.I18N_EN = {
 "{0}: Spazio insufficiente su {1}: servono circa {2}, liberi {3}. Libera spazio o cambia cartella di destinazione, poi premi ↻.": "{0}: Not enough space on {1}: about {2} needed, {3} free. Free some space or change the destination folder, then press ↻.",
 "{0}: Spazio insufficiente su {1}: servono circa {2} (stima minima), liberi {3}. Libera spazio o cambia cartella di destinazione, poi premi ↻.": "{0}: Not enough space on {1}: at least {2} needed, {3} free. Free some space or change the destination folder, then press ↻.",
 "⚠ {0}: Spazio insufficiente su {1}: servono circa {2}, liberi {3}. Libera spazio o cambia cartella di destinazione, poi premi ↻.": "⚠ {0}: Not enough space on {1}: about {2} needed, {3} free. Free some space or change the destination folder, then press ↻.",
-"Spazio su disco quasi esaurito su {0} ({1} liberi): coda in pausa. Libera spazio e premi Riprendi.": "Disk space almost full on {0} ({1} free): queue paused. Free some space and press Resume."
+"Spazio su disco quasi esaurito su {0} ({1} liberi): coda in pausa. Libera spazio e premi Riprendi.": "Disk space almost full on {0} ({1} free): queue paused. Free some space and press Resume.",
+"testo": "text",
+"grafico": "image-based",
+"nessuno": "none",
+"strumento": "tool"
 };
 window.I18N_TITLES_EN = {
 "Accelerazione <span class=\"acc\">hardware</span>": "Hardware <span class=\"acc\">acceleration</span>",

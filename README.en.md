@@ -84,7 +84,7 @@ Merges tracks from different files without re-encoding (like MKVToolNix). Update
 
 The application builds the command lines, runs them in a queue, reads the progress and checks that the final file really contains everything that was requested.
 
-> The interface is in **Italian** (default) or **English**: switch it in *Settings* or with the IT/EN switch at the bottom left. System: Windows 10 / 11, 64-bit (WebView2 already included).
+> The interface is in **Italian** (default), **English**, **French**, **German** or **Spanish**: switch it in *Settings* or with the IT · EN · FR · DE · ES switch at the bottom left. System: Windows 10 / 11, 64-bit (WebView2 already included).
 
 ## Features
 
@@ -261,7 +261,7 @@ src/engine/
   hw.rs                hardware detection
   project.rs, tools.rs, util.rs
 ui/                    interface (plain HTML, CSS and JavaScript, no framework)
-  i18n.js, i18n-en.js  English translation (the code stays in Italian; Italian → English dictionary)
+  i18n.js, i18n-*.js   EN/FR/DE/ES translations (the code stays in Italian; Italian → language dictionaries)
 installer/             installer script and images (Inno Setup)
 profiles/              Steflix 4K and Steflix 1080p profiles
 ```
