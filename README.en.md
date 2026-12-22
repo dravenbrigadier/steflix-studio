@@ -154,6 +154,12 @@ The application builds the command lines, runs them in a queue, reads the progre
 - **🎯 Quality report**: after each job the file is compared with the original (VMAF) at 6 points of the movie, with a score, a chart and bitrate advice.
 - **Time and size estimate**: for each job, and for the whole queue with the expected finish time. It learns from the jobs already done on your PC, so it gets more accurate over time.
 
+### 🎬 Version merge (new in 1.1.0)
+- Rebuilds a film from **two different editions**: the *guide* (e.g. the Italian version, perhaps SD and with extra scenes) provides the cut, audio and subtitles; where the scenes match, the video of the *HD version* is used (e.g. a restored foreign edition, even with a different cut).
+- Scenes found only in the guide are cleaned (deblock, BM3D), upscaled (nnedi3) and matched in **colour** and **framing** to the HD, so the transitions don't show.
+- Fully automatic: relative speed (same frames, PAL speed-up, real-time 25 fps), geometry, frame-by-frame matching with dynamic programming, transitions aligned to cuts, no freeze frames when the guide stretches a shot, every frame verified.
+- **Visual report** with HD percentage, film timeline and thumbnails of guide-only scenes; frame numbering checked in VapourSynth before encoding (NVEncC HEVC 10-bit or x265) and muxing with the guide's audio, subtitles and chapters.
+
 ### Multiplexer (mkvmerge)
 - Works like the MKVToolNix GUI: it merges tracks taken from **different files into one MKV without re-encoding**. For example, the best video from one source and the Italian audio from another.
 - Track options:
@@ -250,6 +256,7 @@ src/engine/
   queue.rs             queue, execution, progress, safe mode, anomalies
   verify.rs            final file check and anomaly detection
   mux.rs               Multiplexer (mkvmerge)
+  hybrid/              Version merge: fingerprints, alignment, colour, script, report
   updater.rs           codec and plugin updates
   appupdate.rs         program updates from GitHub Releases
   templates.rs         profiles and audio rules

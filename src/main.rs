@@ -406,6 +406,41 @@ fn queue_estimates(state: State<'_, AppState>) -> Vec<JobEstimate> {
     state.queue.estimates().into_iter().map(|(id, estimate)| JobEstimate { id, estimate }).collect()
 }
 
+// ───────────── Fusione versioni ─────────────
+
+#[tauri::command]
+async fn hybrid_analyze(app: tauri::AppHandle, state: State<'_, AppState>, guide: String, hd: String) -> Result<engine::hybrid::HybridPlan, String> {
+    let s = state.settings();
+    blocking(move || {
+        let emit = |p: engine::hybrid::HybridProgress| {
+            let _ = app.emit("hybrid", p);
+        };
+        engine::hybrid::analyze(&s, &guide, &hd, &emit)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn hybrid_encode(app: tauri::AppHandle, state: State<'_, AppState>, work_dir: String, options: engine::hybrid::EncodeOptions) -> Result<String, String> {
+    let s = state.settings();
+    blocking(move || {
+        let plan = engine::hybrid::load_plan(&work_dir)?;
+        let emit = |p: engine::hybrid::HybridProgress| {
+            let _ = app.emit("hybrid", p);
+        };
+        engine::util::keep_awake(true);
+        let r = engine::hybrid::encode(&s, &plan, &options, &emit);
+        engine::util::keep_awake(false);
+        r
+    })
+    .await
+}
+
+#[tauri::command]
+fn hybrid_cancel() {
+    engine::hybrid::CANCEL.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
 // ───────────── multiplexer (mkvmerge) ─────────────
 
 #[tauri::command]
@@ -598,6 +633,9 @@ fn main() {
             mux_identify,
             mux_preview,
             mux_autosync,
+            hybrid_analyze,
+            hybrid_encode,
+            hybrid_cancel,
             app_update_check,
             app_update_install,
             app_restart,

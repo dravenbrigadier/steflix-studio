@@ -2,6 +2,14 @@
 
 🇮🇹 Le voci sono in italiano, con un riassunto in inglese. · 🇬🇧 Entries are in Italian with an English summary.
 
+## 1.1.0
+
+- **Nuova sezione "Fusione versioni"**: ricostruisce un film da due edizioni diverse dello stesso titolo. Dalla *guida* (es. la versione italiana) si tengono montaggio, audio e sottotitoli; dove le scene coincidono si usa il video della *versione HD* (anche con montaggio diverso); le scene presenti solo nella guida vengono ripulite, ingrandite e adattate in colore e inquadratura. *New "Version merge" section: rebuilds a film from two editions, keeping the cut/audio of one and the HD video of the other where scenes match.*
+- Tutto automatico: riconosce da solo la velocità relativa (stessi fotogrammi, PAL accelerato, 25 fps in tempo reale), l'inquadratura e il colore; abbina le scene fotogramma per fotogramma, sistema i passaggi sui tagli, evita i fermo immagine quando la guida allunga un'inquadratura e controlla ogni fotogramma prima della codifica. *Automatic speed, framing and colour matching, frame-by-frame verification.*
+- **Rapporto visivo** (HTML): percentuale in HD, barra del film, elenco con miniature delle scene presenti solo nella guida. *Visual report with timeline and thumbnails.*
+- Prima di codificare viene verificata la numerazione dei fotogrammi in VapourSynth; la codifica usa NVEncC HEVC 10 bit (o x265) e unisce audio, sottotitoli e capitoli della guida, con ritardo regolabile. *Index check in VapourSynth, NVEncC/x265 encode, mux with the guide's audio and subtitles.*
+- Procedimento messo a punto ricostruendo *Latitudine Zero* (1969): versione italiana SD + versione giapponese HD. *Developed while rebuilding Latitude Zero (1969).*
+
 ## 1.0.8
 
 - **Nuove lingue: francese, tedesco e spagnolo**, oltre a italiano e inglese. Si scelgono in *Impostazioni* o con il selettore IT · EN · FR · DE · ES in basso a sinistra; il programma parte sempre in italiano finché non scegli un'altra lingua. Sono tradotti anche i messaggi del motore (anomalie, avvisi, errori). *New languages: French, German and Spanish.*

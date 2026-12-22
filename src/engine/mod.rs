@@ -3,6 +3,7 @@ pub mod autoq;
 pub mod cmdbuild;
 pub mod forced;
 pub mod hw;
+pub mod hybrid;
 pub mod media;
 pub mod mux;
 pub mod naming;

@@ -143,6 +143,12 @@ Il programma costruisce le righe di comando, le esegue in coda, legge l'avanzame
 - **🎯 Pagella di qualità**: a fine lavoro il file viene confrontato con l'originale (VMAF) in 6 punti del film, con voto, grafico e consiglio sul bitrate.
 - **Stima di tempo e dimensione**: per ogni lavoro, e per tutta la coda con l'orario di fine. Impara dai lavori già fatti sul tuo PC, quindi diventa più precisa con l'uso.
 
+### 🎬 Fusione versioni (novità 1.1.0)
+- Ricostruisce un film da **due edizioni diverse**: dalla *guida* (es. la versione italiana, magari SD e con scene in più) si tengono montaggio, audio e sottotitoli; dove le scene coincidono si usa il video della *versione HD* (es. un'edizione straniera restaurata, anche con montaggio diverso).
+- Le scene presenti solo nella guida vengono ripulite (deblock, BM3D), ingrandite (nnedi3) e adattate in **colore** e **inquadratura** all'HD, così i passaggi non si notano.
+- Tutto automatico: velocità relativa (stessi fotogrammi, PAL accelerato, 25 fps in tempo reale), geometria, abbinamento fotogramma per fotogramma con programmazione dinamica, passaggi allineati ai tagli, niente fermo immagine quando la guida allunga un'inquadratura, verifica di ogni fotogramma.
+- **Rapporto visivo** con percentuale in HD, barra del film e miniature delle scene solo nella guida; verifica della numerazione in VapourSynth prima della codifica (NVEncC HEVC 10 bit o x265) e mux con audio, sottotitoli e capitoli della guida.
+
 ### Multiplexer (mkvmerge)
 - Come la GUI di MKVToolNix: unisce in un MKV tracce prese da **file diversi senza ricodificare**. Esempio: il video migliore da una fonte e l'audio italiano da un'altra.
 - Selezione e **ordine delle tracce**, lingua, nome, tutti i flag (predefinita, forzata, abilitata, non udenti, ipovedenti, commento, lingua originale…), **ritardo in ms** e correzione dei tempi (PAL ↔ film).
@@ -228,6 +234,7 @@ src/engine/
   queue.rs             coda, esecuzione, avanzamento, modalità sicura, anomalie
   verify.rs            controllo del file finale e riconoscimento delle anomalie
   mux.rs               Multiplexer (mkvmerge)
+  hybrid/              Fusione versioni: impronte, allineamento, colore, script, rapporto
   updater.rs           aggiornamento di codec e plugin
   appupdate.rs         aggiornamento del programma dalle Release di GitHub
   templates.rs         profili e regole audio

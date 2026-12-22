@@ -61,6 +61,7 @@ const NAV = [
   ['subs', '✎', 'Sottotitoli'],
   ['output', '⇲', 'Output'],
   ['mux', '⧉', 'Multiplexer'],
+  ['fusion', '⧓', 'Fusione versioni'],
   ['profiles', '★', 'Profili'],
   ['queue', '☰', 'Coda'],
   ['hardware', '⚙', 'Hardware'],
@@ -444,10 +445,10 @@ function renderTop() {
 // ─────────────────────────── pagine ───────────────────────────
 
 function renderPage() {
-  const fn = { source: pgSource, video: pgVideo, filters: pgFilters, editor: pgEditor, audio: pgAudio, subs: pgSubs, output: pgOutput, queue: pgQueue, hardware: pgHardware, settings: pgSettings, profiles: pgProfiles, updates: pgUpdates, mux: pgMux }[S.tab];
+  const fn = { source: pgSource, video: pgVideo, filters: pgFilters, editor: pgEditor, audio: pgAudio, subs: pgSubs, output: pgOutput, queue: pgQueue, hardware: pgHardware, settings: pgSettings, profiles: pgProfiles, updates: pgUpdates, mux: pgMux, fusion: pgFusion }[S.tab];
   $('#page').innerHTML = fn();
   // le pagine che non riguardano il progetto di codifica a tutta larghezza, senza il riepilogo
-  document.querySelector('.content')?.classList.toggle('wide', ['mux', 'updates'].includes(S.tab));
+  document.querySelector('.content')?.classList.toggle('wide', ['mux', 'updates', 'fusion'].includes(S.tab));
   if (S.tab === 'filters') drawCropGuide();
   if (S.tab === 'queue') { scrollLiveLog(); queueEstimatesRefresh(); }
   if (S.tab === 'settings') tplPreviewRefresh();
@@ -2403,6 +2404,119 @@ listen('queue', (ev) => {
   }
 });
 
+// ─────────────────────────── Fusione versioni ───────────────────────────
+
+const FZ = { guide: '', hd: '', busy: '', prog: null, plan: null, err: '', done: '',
+  opts: { output: '', encoder: 'nvencc', quality: 20, audio_delay_ms: 0, denoise: true, keep_temp: false } };
+listen('hybrid', (ev) => { FZ.prog = ev.payload; if (S.tab === 'fusion') fzProgRefresh(); });
+
+function fzProgRefresh() {
+  const el = $('#fzProg'); if (!el || !FZ.prog) return;
+  const m = FZ.prog.message.match(/^(.*): fotogramma (\d+) di (\d+)$/);
+  const msg = m ? `${tr(m[1])}: ${tr('fotogramma')} ${(+m[2]).toLocaleString(i18nLocale())} / ${(+m[3]).toLocaleString(i18nLocale())}` : tr(FZ.prog.message);
+  el.innerHTML = `<div class="bar"><i style="width:${FZ.prog.percent.toFixed(1)}%"></i></div><div class="muted" style="margin-top:6px">${esc(msg)} · ${FZ.prog.percent.toFixed(0)}%</div>`;
+}
+function fzDrop(paths) {
+  for (const p of paths) { if (!FZ.guide) FZ.guide = p; else if (!FZ.hd) FZ.hd = p; else FZ.hd = p; }
+  FZ.plan = null; FZ.done = ''; renderPage();
+}
+function fzDefaultOutput() {
+  if (!FZ.guide) return '';
+  const dir = FZ.guide.replace(/[\\/][^\\/]*$/, ''), sep = FZ.guide.includes('\\') ? '\\' : '/';
+  return dir + sep + baseName(FZ.guide).replace(/\.[^.]+$/, '') + ' - Fusione HD.mkv';
+}
+function fzFmt(min) { return (Math.round(min * 10) / 10).toLocaleString(i18nLocale()) + ' min'; }
+
+function pgFusion() {
+  const p = FZ.plan, st = p?.stats;
+  const pick = (k, label, help) => `<div class="field row"><label>${label}<div class="hint">${help}</div></label>
+    <div class="inline" style="flex:1"><input type="text" readonly value="${esc(FZ[k])}" placeholder="${tr('Nessun file')}" style="flex:1"><button class="btn sm" data-act="fzPick" data-k="${k}" ${FZ.busy ? 'disabled' : ''}>📂 ${tr('Scegli')}</button></div></div>`;
+  let res = '';
+  if (p) {
+    const total = st.duration || 1;
+    const segs = []; let t = 0;
+    // barra: dai tratti della guida (il resto è HD)
+    for (const sc of p.guide_scenes) { if (sc.start > t) segs.push([t, sc.start, 1]); segs.push([sc.start, sc.start + sc.duration, 0]); t = sc.start + sc.duration; }
+    if (t < total) segs.push([t, total, 1]);
+    res = `<div class="card"><h3>${tr('Risultato dell\'analisi')}<span class="right"><button class="btn sm" data-act="fzReport">📄 ${tr('Apri il rapporto completo')}</button></span></h3>
+      ${p.warnings.map((w) => `<div class="warn-line">⚠ ${esc(tr(w))}</div>`).join('')}
+      <div class="fz-stats">
+        <div><b>${st.hd_percent.toFixed(1)}%</b><span>${tr('del film in HD')}</span></div>
+        <div><b>${fzFmt(st.hd_min)}</b><span>${tr('presi dall\'HD')}</span></div>
+        <div><b>${fzFmt(st.guide_min)}</b><span>${tr('solo nella guida')}</span></div>
+        <div><b>${fzFmt(st.hd_unused_min)}</b><span>${tr('dell\'HD non presenti nella guida')}</span></div>
+        <div><b>${fmtDur(st.duration)}</b><span>${tr('durata (come la guida)')}</span></div>
+      </div>
+      <div class="fz-bar">${segs.map(([a, b, hd]) => `<span class="${hd ? 'hd' : 'gd'}" style="width:${((b - a) / total * 100).toFixed(4)}%"></span>`).join('')}</div>
+      <div class="muted" style="font-size:12px"><span class="fz-key hd"></span>${tr('video HD')} <span class="fz-key gd"></span>${tr('video della guida (ingrandito e adattato)')}</div>
+      <div class="muted" style="margin-top:10px;font-size:12.5px;line-height:1.6">
+        ${tr('Velocità')}: ${Math.abs(p.ratio - 1) < 1e-4 ? tr('stessi fotogrammi di pellicola') : tr('rapporto') + ' ' + p.ratio.toFixed(5) + ' · ' + p.fps_out.toFixed(3) + ' fps'} ·
+        ${tr('Colore delle scene della guida')}: ${p.colour_before.toFixed(1)} → ${p.colour_after.toFixed(1)} ·
+        ${tr('Scene solo nella guida')}: ${p.guide_scenes.length}</div>
+    </div>
+    <div class="card"><h3>${tr('2. Creazione del film')}</h3>
+      <div class="field row"><label>${tr('File da creare')}</label><div class="inline" style="flex:1"><input type="text" data-fz="output" value="${esc(FZ.opts.output)}" style="flex:1"><button class="btn sm" data-act="fzOut" ${FZ.busy ? 'disabled' : ''}>📂</button></div></div>
+      ${row(tr('Encoder'), `<select data-fz="encoder"><option value="nvencc" ${FZ.opts.encoder === 'nvencc' ? 'selected' : ''}>NVEncC HEVC 10 bit (NVIDIA)</option><option value="x265" ${FZ.opts.encoder === 'x265' ? 'selected' : ''}>x265 10 bit (CPU, lento)</option></select>`)}
+      ${row(tr('Qualità'), `<input type="number" data-fz="quality" data-t="num" step="0.5" min="10" max="35" value="${FZ.opts.quality}">`, tr('NVEncC: QVBR · x265: CRF · più basso = migliore (consigliato 18–22)'))}
+      ${row(tr('Ritardo audio e sottotitoli (ms)'), `<input type="number" data-fz="audio_delay_ms" data-t="num" step="10" value="${FZ.opts.audio_delay_ms}">`, tr('Di solito 0. Se il labiale della guida era già in ritardo nel file originale, un valore negativo lo anticipa (es. −250).'))}
+      ${row(tr('Pulizia delle scene della guida'), `<label class="inline"><input type="checkbox" data-fz="denoise" ${FZ.opts.denoise ? 'checked' : ''}> ${tr('Riduzione rumore BM3D (scheda video se disponibile)')}</label>`)}
+      <div class="inline" style="margin-top:12px"><button class="btn neon" data-act="fzEncode" ${FZ.busy ? 'disabled' : ''}>⧓ ${tr('Crea il film ibrido')}</button>
+        ${FZ.busy === 'encode' ? `<button class="btn ghost" data-act="fzCancel">✕ ${tr('Annulla')}</button>` : ''}</div>
+      ${FZ.done ? `<div class="ok-line" style="margin-top:10px">✔ ${tr('Film creato')}: <b>${esc(FZ.done)}</b> <button class="btn sm" data-act="fzShow">📁 ${tr('Cartella')}</button></div>` : ''}
+    </div>`;
+  }
+  return `<h1 class="ptitle">Fusione <span class="acc">versioni</span></h1>
+  <p class="psub">${tr('Ricostruisce un film da due edizioni diverse: dalla guida si tengono montaggio, audio e sottotitoli; dove le scene coincidono si usa il video della versione HD, le scene presenti solo nella guida vengono ingrandite e adattate in colore e inquadratura. Tutto in automatico, con verifica fotogramma per fotogramma.')}</p>
+  <div class="card"><h3>${tr('1. Le due versioni')}</h3>
+    ${pick('guide', tr('Guida'), tr('montaggio, audio e sottotitoli da tenere (es. la versione italiana)'))}
+    ${pick('hd', tr('Versione HD'), tr('qualità video migliore, anche con montaggio diverso'))}
+    <div class="inline" style="margin-top:10px"><button class="btn neon" data-act="fzAnalyze" ${FZ.guide && FZ.hd && !FZ.busy ? '' : 'disabled'}>🔎 ${tr('Analizza')}</button>
+      ${FZ.busy === 'analyze' ? `<button class="btn ghost" data-act="fzCancel">✕ ${tr('Annulla')}</button>` : ''}
+      <span class="muted" style="font-size:12px">${tr('La prima analisi decodifica entrambi i film (qualche minuto); le successive usano le impronte salvate.')}</span></div>
+    ${FZ.err ? `<div class="err-line" style="margin-top:10px">✕ ${esc(FZ.err)}</div>` : ''}
+    <div id="fzProg" style="margin-top:12px">${FZ.busy && FZ.prog ? '' : ''}</div>
+  </div>
+  ${res}`;
+}
+
+Object.assign(ACTIONS, {
+  async fzPick(a) {
+    const r = await dlgOpen({ multiple: false, title: a.dataset.k === 'guide' ? 'Guida (montaggio e audio)' : 'Versione HD', filters: [{ name: 'Video', extensions: VIDEO_EXT }, { name: 'Tutti i file', extensions: ['*'] }] });
+    if (!r) return;
+    FZ[a.dataset.k] = Array.isArray(r) ? r[0] : r; FZ.plan = null; FZ.done = ''; FZ.err = ''; renderPage();
+  },
+  async fzAnalyze() {
+    FZ.busy = 'analyze'; FZ.err = ''; FZ.plan = null; FZ.done = ''; FZ.prog = { percent: 0, message: 'Avvio' }; renderPage(); fzProgRefresh();
+    try {
+      FZ.plan = await invoke('hybrid_analyze', { guide: FZ.guide, hd: FZ.hd });
+      if (!FZ.opts.output) FZ.opts.output = fzDefaultOutput();
+    } catch (e) { FZ.err = errMsg(e); }
+    FZ.busy = ''; FZ.prog = null; renderPage();
+  },
+  async fzOut() {
+    const r = await dlgSave({ title: 'File da creare', defaultPath: FZ.opts.output || fzDefaultOutput(), filters: [{ name: 'MKV', extensions: ['mkv'] }] });
+    if (r) { FZ.opts.output = r; renderPage(); }
+  },
+  async fzEncode() {
+    if (!FZ.plan) return;
+    FZ.busy = 'encode'; FZ.err = ''; FZ.done = ''; FZ.prog = { percent: 0, message: 'Avvio' }; renderPage();
+    const box = $('#fzProg'); box?.scrollIntoView({ block: 'center' }); fzProgRefresh();
+    try { FZ.done = await invoke('hybrid_encode', { workDir: FZ.plan.work_dir, options: FZ.opts }); toast(tr('Fusione completata'), 'ok'); }
+    catch (e) { FZ.err = errMsg(e); }
+    FZ.busy = ''; FZ.prog = null; renderPage();
+  },
+  async fzCancel() { await invoke('hybrid_cancel'); },
+  async fzReport() { if (FZ.plan) await invoke('open_path', { path: FZ.plan.report, select: false }); },
+  async fzShow() { if (FZ.done) await invoke('open_path', { path: FZ.done, select: true }); },
+});
+function fzSet(el) {
+  let v = el.type === 'checkbox' ? el.checked : el.value;
+  if (el.dataset.t === 'num') v = parseFloat(v) || 0;
+  FZ.opts[el.dataset.fz] = v;
+}
+document.addEventListener('input', (e) => { if (e.target?.dataset?.fz && e.target.type !== 'checkbox' && e.target.tagName !== 'SELECT') fzSet(e.target); });
+document.addEventListener('change', (e) => { if (e.target?.dataset?.fz) fzSet(e.target); });
+
 // ─────────────────────────── drag & drop ───────────────────────────
 
 listen('tauri://drag-enter', () => $('#dropOverlay').classList.add('show'));
@@ -2412,6 +2526,7 @@ listen('tauri://drag-drop', async (ev) => {
   const paths = (ev.payload?.paths || []);
   if (!paths.length) return;
   if (S.tab === 'mux') { for (const p of paths) await muxAdd(p, false); return; }
+  if (S.tab === 'fusion') { fzDrop(paths.filter((p) => VIDEO_EXT.includes(extOf(p)))); return; }
   const vids = paths.filter((p) => VIDEO_EXT.includes(extOf(p)));
   const auds = paths.filter((p) => AUDIO_EXT.includes(extOf(p)));
   const subs = paths.filter((p) => SUB_EXT.includes(extOf(p)));
