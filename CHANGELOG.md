@@ -2,6 +2,15 @@
 
 🇮🇹 Le voci sono in italiano, con un riassunto in inglese. · 🇬🇧 Entries are in Italian with an English summary.
 
+## 1.2.0
+
+- **Fusione versioni: sincronizzazione dell'audio misurata da sola.** Il pulsante *Misura il ritardo* confronta musica ed effetti sonori di ogni traccia audio della guida con l'audio della versione HD (che è a tempo con le sue immagini) nei tratti in comune: funziona anche se la lingua è diversa e dice quanto è affidabile il valore, segnalando se il ritardo cambia lungo il film. Provato su *Latitudine Zero*: −240 ms per la traccia italiana, il valore trovato a orecchio era −250. *Version merge: automatic audio delay measurement against the HD audio, even across languages.*
+- **Tracce audio della guida una per una**: includi/escludi, lingua, ritardo e traccia predefinita; **prova A/B** con due spezzoni di 30 secondi (audio com'è e audio corretto) da ascoltare prima di codificare. *Per-track language, delay and default flag, with A/B test clips.*
+- **IA locale facoltativa**: se sul PC (o in rete) è acceso **Basalt / Strata**, **Ollama**, **LM Studio** o **VoiceStudio**, Steflix Studio lo trova da solo e lo usa via API; altrimenti tutto funziona come prima. Nessun modello è incluso nel programma. Sezione *Impostazioni › IA locale* con stato dei servizi, indirizzi e modello. *Optional local AI: Basalt/Strata, Ollama, LM Studio and VoiceStudio are detected automatically and used through their APIs.*
+- **🤖 Spiega con IA**: sui lavori non riusciti, l'IA legge comando e log e spiega nella lingua dell'interfaccia cosa è andato storto e cosa cambiare. *Explain failed jobs with AI.*
+- **🎧 Riconosci lingua**: nella pagina *Audio* e nella Fusione, un servizio audio (VoiceStudio o server Whisper) ascolta 40 secondi della traccia e ne imposta la lingua. *Detect audio track language.*
+- **Seconda opinione IA nella Fusione**: un modello che legge le immagini ricontrolla i tratti HD brevi (dove un errore si vedrebbe di più) mostrando guida e HD affiancate; le scene giudicate diverse si possono riportare alla guida con un clic. *AI second opinion on short HD stretches in Version merge.*
+
 ## 1.1.0
 
 - **Nuova sezione "Fusione versioni"**: ricostruisce un film da due edizioni diverse dello stesso titolo. Dalla *guida* (es. la versione italiana) si tengono montaggio, audio e sottotitoli; dove le scene coincidono si usa il video della *versione HD* (anche con montaggio diverso); le scene presenti solo nella guida vengono ripulite, ingrandite e adattate in colore e inquadratura. *New "Version merge" section: rebuilds a film from two editions, keeping the cut/audio of one and the HD video of the other where scenes match.*

@@ -849,7 +849,7 @@ function pgAudio() {
     <td>${a.codec === 'copy' || a.codec.startsWith('pcm') || a.codec === 'flac' ? '<span class="muted">—</span>' : num(`audio.${i}.bitrate`, a.bitrate, 'min="32" step="16" style="width:80px"')}</td>
     <td>${a.codec === 'copy' ? '<span class="muted">—</span>' : sel(`audio.${i}.channels`, a.channels, [[0, 'orig.'], [1, 'mono'], [2, 'stereo'], [6, '5.1'], [8, '7.1']], false, 'int')}</td>
     <td>${a.codec === 'copy' ? '<span class="muted">—</span>' : sel(`audio.${i}.sample_rate`, a.sample_rate, [[0, 'orig.'], [44100, '44.1k'], [48000, '48k'], [96000, '96k']], false, 'int')}</td>
-    <td><input list="langs" data-k="audio.${i}.language" data-t="str" value="${esc(a.language)}" style="width:62px"></td>
+    <td><div class="inline" style="gap:4px"><input list="langs" data-k="audio.${i}.language" data-t="str" value="${esc(a.language)}" style="width:62px">${aiAudio() && !a.external_path && p.source ? `<button class="btn sm ghost" data-act="aiLang" data-i="${i}" title="Ascolta 40 secondi della traccia con l'IA locale e ne riconosce la lingua" ${S.aiLangBusy != null ? 'disabled' : ''}>${S.aiLangBusy === i ? '⏳' : '🎧'}</button>` : ''}</div></td>
     <td>${txt(`audio.${i}.title`, a.title)}</td>
     <td>${num(`audio.${i}.delay_ms`, a.delay_ms, 'step="10" style="width:72px"')}</td>
     <td>${chk(`audio.${i}.normalize`, a.normalize)}</td>
@@ -930,7 +930,7 @@ function jobCard(j) {
       ${j.status !== 'running' && j.status !== 'paused' ? `<button class="btn sm ghost" data-act="jobRemove" data-id="${j.id}" title="Toglie il lavoro dalla lista della coda. Il file su disco NON viene cancellato.">Togli dalla lista</button>` : ''}
     </div>
     <div class="bar"><i id="jb-${j.id}" style="width:${pct}%"></i></div>
-    ${j.error ? `<div class="err">${esc(j.error)}</div>` : ''}
+    ${j.error ? `<div class="err">${esc(j.error)}${j.status === 'failed' && aiLlm() ? ` <button class="btn sm" data-act="aiExplain" data-id="${j.id}" title="Chiede all'IA locale cosa è andato storto e cosa cambiare">🤖 Spiega con IA</button>` : ''}</div>` : ''}
     ${an.length ? `<div class="anom"><div class="anom-h">⚠ ${an.length === 1 ? '1 anomalia' : an.length + ' anomalie'}${j.status === 'running' || j.status === 'paused' ? ' finora' : ''} <button class="btn sm ghost" data-act="jobAnom" data-id="${j.id}">Dettagli</button></div>
       <ul>${an.slice(0, 3).map((x) => `<li>${esc(x)}</li>`).join('')}${an.length > 3 ? `<li class="muted">… e altre ${an.length - 3}</li>` : ''}</ul></div>` : ''}
   </div>`;
@@ -954,7 +954,7 @@ function queueSummary(ids) {
   const item = (j, cls) => `<div class="sum-job ${cls}"><b>${esc(j.name)}</b>
     ${j.status === 'failed' ? `<div class="err">${esc((j.error || '').split('\n')[0])}</div>` : ''}
     ${(j.anomalies || []).length ? `<ul>${j.anomalies.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-    <div class="inline"><button class="btn sm ghost" data-act="jobLog" data-id="${j.id}">Log</button></div></div>`;
+    <div class="inline"><button class="btn sm ghost" data-act="jobLog" data-id="${j.id}">Log</button>${j.status === 'failed' && aiLlm() ? `<button class="btn sm" data-act="aiExplain" data-id="${j.id}">🤖 Spiega con IA</button>` : ''}</div></div>`;
   modal(`<h2>Coda terminata — controlla i risultati</h2>
     <div class="sum-counts"><span class="chip g">✔ ${ok.length} senza anomalie</span><span class="chip a">⚠ ${warn.length} con anomalie</span><span class="chip r">✕ ${bad.length} non riusciti</span></div>
     ${bad.map((j) => item(j, 'bad')).join('')}${warn.map((j) => item(j, 'warn')).join('')}
@@ -996,6 +996,39 @@ function pgHardware() {
   ${h.rigaya.map(([id, out]) => `<div class="card"><h3>${esc(id.toUpperCase())} --check-hw</h3><pre class="out">${esc(out)}</pre></div>`).join('')}` : ''}`;
 }
 
+// ─────────────────────────── IA locale (facoltativa) ───────────────────────────
+
+/// Stato dei servizi IA trovati sul PC: le funzioni IA compaiono solo se c'è qualcosa acceso
+async function aiRefresh(show) {
+  S.aiBusy = true; if (S.tab === 'settings') renderPage();
+  try { S.ai = await invoke('ai_status'); } catch (e) { S.ai = null; }
+  S.aiBusy = false;
+  if (['settings', 'queue', 'audio', 'fusion'].includes(S.tab)) renderPage();
+  if (show) toast(tr(S.ai?.llm || S.ai?.audio ? 'IA locale trovata' : 'Nessuna IA locale trovata'), S.ai?.llm || S.ai?.audio ? 'ok' : '');
+}
+const aiLlm = () => !!(S.ai && S.ai.enabled && S.ai.llm);
+const aiAudio = () => !!(S.ai && S.ai.enabled && S.ai.audio);
+
+function aiCard(s) {
+  const st = S.ai;
+  const svc = (x, what) => x ? `<span class="chip g">${esc(x.name)}</span> <span class="mono muted" data-noi18n>${esc(x.url)}${x.model ? ' · ' + esc(x.model) : ''}</span>` : `<span class="chip">non trovato</span> <span class="muted">${what}</span>`;
+  const models = st?.llm?.models || [];
+  return `<div class="card"><h3>IA locale <span class="muted" style="font-weight:400">· facoltativa</span> <span class="right"><button class="btn sm" data-act="aiScan">${S.aiBusy ? '⏳ Ricerca…' : '⟳ Cerca servizi'}</button> <button class="btn sm" data-act="aiTest" ${aiLlm() ? '' : 'disabled'}>Prova</button></span></h3>
+    <p class="muted" style="margin-top:0">Steflix Studio non contiene modelli di IA: se sul PC è acceso un servizio compatibile lo usa via API, altrimenti tutto funziona come sempre. Cerca da solo <b>Basalt / Strata</b> (porta 8080), <b>Ollama</b> (11434), <b>LM Studio</b> (1234) e <b>VoiceStudio</b> (3900).</p>
+    <div class="ai-svc"><div><b>Testo e immagini</b><div>${svc(st?.llm, '— serve per “Spiega con IA” e la seconda opinione nella Fusione')}</div></div>
+      <div><b>Audio</b><div>${svc(st?.audio, '— serve per riconoscere la lingua delle tracce audio')}</div></div></div>
+    <div class="grid g2" style="margin-top:10px">
+      ${row('Usa l\'IA locale se disponibile', `<input type="checkbox" id="setAiOn" ${s.ai_enabled !== false ? 'checked' : ''}>`)}
+      <div></div>
+      ${field('Indirizzo servizio testo/immagini (facoltativo)', `<input id="setAiUrl" value="${esc(s.ai_llm_url || '')}" class="mono" placeholder="automatico · es. http://192.168.1.20:8080">`)}
+      ${field('Modello', `<input id="setAiModel" value="${esc(s.ai_llm_model || '')}" class="mono" list="aiModels" placeholder="${esc(st?.llm?.models?.[0] || 'automatico')}"><datalist id="aiModels">${models.map((m) => `<option value="${esc(m)}">`).join('')}</datalist><span class="hint">per la seconda opinione nella Fusione serve un modello che legge le immagini (es. Qwen-VL, Gemma 3, Llama 3.2 Vision)</span>`)}
+      ${field('Indirizzo servizio audio (facoltativo)', `<input id="setAiAudioUrl" value="${esc(s.ai_audio_url || '')}" class="mono" placeholder="automatico · es. http://127.0.0.1:3900">`)}
+      ${field('Modello audio', `<input id="setAiAudioModel" value="${esc(s.ai_audio_model || '')}" class="mono" placeholder="automatico">`)}
+    </div>
+    <div class="foot" style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn neon" data-act="saveSettings">Salva impostazioni</button></div>
+  </div>`;
+}
+
 function pgSettings() {
   const s = S.settings || {};
   const tools = S.tools.map((t) => `<tr><td><b>${esc(t.label)}</b><div class="muted" style="font-size:11px">${esc(t.purpose)}</div></td>
@@ -1028,6 +1061,7 @@ function pgSettings() {
     </div>
     <div class="foot" style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn neon" data-act="saveSettings">Salva impostazioni</button></div>
   </div>
+  ${aiCard(s)}
   <div class="card"><h3>Aggiornamento del programma</h3>
     <div class="grid g2">
       ${field('Repository GitHub delle versioni', `<input id="setUpdRepo" value="${esc(s.update_repo ?? 'dravenbrigadier/steflix-studio')}" class="mono" placeholder="utente/repository">`)}
@@ -1941,12 +1975,47 @@ const ACTIONS = {
       s.update_token = $('#setUpdToken').value.trim();
       s.update_auto = $('#setUpdAuto').checked;
     }
+    if ($('#setAiOn')) {
+      s.ai_enabled = $('#setAiOn').checked;
+      s.ai_llm_url = $('#setAiUrl').value.trim();
+      s.ai_llm_model = $('#setAiModel').value.trim();
+      s.ai_audio_url = $('#setAiAudioUrl').value.trim();
+      s.ai_audio_model = $('#setAiAudioModel').value.trim();
+    }
     s.tool_paths = {};
     $$('[data-tool]').forEach((i) => { if (i.value.trim()) s.tool_paths[i.dataset.tool] = i.value.trim(); });
     await invoke('save_settings', { settings: s });
     S.tools = await invoke('detect_tools');
     renderNav(); renderPage(); schedulePlan();
     toast('Impostazioni salvate', 'ok');
+    aiRefresh();
+  },
+  aiScan() { aiRefresh(true); },
+  async aiTest() {
+    toast(tr('Domanda di prova all\'IA…'));
+    try { toast('✔ ' + await invoke('ai_test'), 'ok'); } catch (e) { toast(String(e), 'err'); }
+  },
+  async aiExplain(a) {
+    const id = +a.dataset.id;
+    const j = S.jobs.find((x) => x.id === id);
+    modal(`<h2>🤖 ${tr('Spiega con IA')} · <span data-noi18n>${esc(j?.name || '#' + id)}</span></h2><div class="ai-answer" id="aiAns"><span class="muted">${tr('L\'IA sta leggendo il log… (può richiedere qualche decina di secondi)')}</span></div><div class="foot"><button class="btn ghost" data-act="jobLog" data-id="${id}">Apri il log</button><button class="btn neon" data-act="closeModal">Chiudi</button></div>`);
+    try {
+      const r = await invoke('ai_explain_job', { id, uiLang: I18N.lang || 'it' });
+      const el = $('#aiAns'); if (el) el.innerHTML = `<div data-noi18n style="white-space:pre-wrap">${esc(r)}</div><p class="hint">${tr('Risposta di')} <span data-noi18n>${esc(S.ai?.llm?.name || '')} · ${esc(S.ai?.llm?.model || '')}</span> — ${tr('è un suggerimento, controllalo.')}</p>`;
+    } catch (e) { const el = $('#aiAns'); if (el) el.innerHTML = `<div class="err">${esc(String(e))}</div>`; }
+  },
+  async aiLang(a) {
+    const i = +a.dataset.i;
+    const p = S.project, t = p.audio[i];
+    S.aiLangBusy = i; renderPage();
+    try {
+      const r = await invoke('ai_track_language', { path: p.source, audioOrder: t.order, duration: p.media?.duration || 0 });
+      if (r.language) {
+        t.language = r.language;
+        toast(`Traccia ${i + 1}: lingua ${r.language}${r.sample ? ' · «' + r.sample.slice(0, 60) + '…»' : ''}`, 'ok');
+      } else toast(`Traccia ${i + 1}: lingua non riconosciuta${r.sample ? ' · «' + r.sample.slice(0, 60) + '»' : ''}`);
+    } catch (e) { toast(String(e), 'err'); }
+    S.aiLangBusy = null; renderPage(); schedulePlan();
   },
 };
 
@@ -2407,13 +2476,63 @@ listen('queue', (ev) => {
 // ─────────────────────────── Fusione versioni ───────────────────────────
 
 const FZ = { guide: '', hd: '', busy: '', prog: null, plan: null, err: '', done: '',
-  opts: { output: '', encoder: 'nvencc', quality: 20, audio_delay_ms: 0, denoise: true, keep_temp: false } };
+  opts: { output: '', encoder: 'nvencc', quality: 20, audio_delay_ms: 0, denoise: true, keep_temp: false, tracks: [] }, sync: null, ab: null };
+
+/// Scelte per le tracce audio della guida, ricavate dall'analisi
+function fzInitTracks() {
+  const a = FZ.plan?.guide?.audio || [];
+  FZ.opts.tracks = a.map((t, i) => ({ order: t.order, enabled: true, language: t.language && t.language !== 'und' ? t.language : '', delay_ms: 0, default: i === 0, title: t.title || '' }));
+  FZ.sync = null; FZ.ab = null;
+}
+
+function fzReviewCard() {
+  const r = FZ.review;
+  if (!r) return '';
+  const items = r.items.map((x, k) => `<div class="fz-rv ${x.same ? '' : 'diff'}">
+      <div class="fz-rv-img"><img src="data:image/jpeg;base64,${x.guide_jpg}"><img src="data:image/jpeg;base64,${x.hd_jpg}"></div>
+      <div class="fz-rv-t"><label class="inline"><input type="checkbox" data-rv="${k}" ${FZ.rvSel?.[k] ? 'checked' : ''}> <b data-noi18n>${fmtClock(x.start)}</b> · ${x.duration.toFixed(1)} s</label>
+      <span class="chip ${x.same ? 'g' : 'r'}">${x.same ? tr('stessa scena') : tr('diversa')}</span>
+      <div class="muted" data-noi18n style="font-size:11px">${esc(x.reason)}</div></div></div>`).join('');
+  const nsel = (FZ.rvSel || []).filter(Boolean).length;
+  return `<div class="card"><h3>${tr('Seconda opinione IA')} <span class="muted" style="font-weight:400" data-noi18n>· ${esc(r.service)}</span><span class="right"><button class="btn sm ghost" data-act="fzReviewClose">✕</button></span></h3>
+    <p class="muted" style="margin-top:0">${r.checked} ${tr('tratti HD brevi ricontrollati')} · ${r.switched} ${tr('giudicati diversi')}. ${tr('A sinistra la guida, a destra la versione HD. Le scene selezionate torneranno al video della guida.')}</p>
+    ${r.items.length ? `<div class="fz-rv-grid">${items}</div>` : `<div class="empty">${tr('Nessun tratto HD breve da ricontrollare')}</div>`}
+    ${r.items.length ? `<div class="inline" style="margin-top:12px"><button class="btn neon" data-act="fzReviewApply" ${nsel ? '' : 'disabled'}>${tr('Riporta alla guida le scene selezionate')} (${nsel})</button></div>` : ''}
+  </div>`;
+}
+
+function fzTracksCard() {
+  const a = FZ.plan?.guide?.audio || [];
+  if (!a.length) return '';
+  const rows = a.map((t, i) => {
+    const o = FZ.opts.tracks[i] || {};
+    const m = (FZ.sync || []).find((x) => x.order === t.order);
+    const lvl = m ? { alta: 'g', media: 'a', bassa: 'r' }[m.level] || '' : '';
+    return `<tr class="${o.enabled ? '' : 'off'}">
+      <td><input type="checkbox" data-fzt="${i}" data-f="enabled" ${o.enabled ? 'checked' : ''}></td>
+      <td data-noi18n><b>${esc((t.codec || '').toUpperCase())}</b> ${t.channels ? t.channels + ' ch' : ''}<div class="muted" style="font-size:11px">${esc(t.title || '')}</div></td>
+      <td><div class="inline" style="gap:4px"><input list="langs" data-fzt="${i}" data-f="language" value="${esc(o.language)}" style="width:62px" placeholder="und">${aiAudio() ? `<button class="btn sm ghost" data-act="fzLang" data-i="${i}" title="${tr('Riconosce la lingua con l\'IA locale')}" ${FZ.langBusy != null ? 'disabled' : ''}>${FZ.langBusy === i ? '⏳' : '🎧'}</button>` : ''}</div></td>
+      <td><input type="number" data-fzt="${i}" data-f="delay_ms" step="5" value="${o.delay_ms || 0}" style="width:80px"></td>
+      <td><input type="radio" name="fzdef" data-fzt="${i}" data-f="default" ${o.default ? 'checked' : ''}></td>
+      <td>${m ? `<div><span class="chip ${lvl}" title="${tr('affidabilità')} ${m.confidence}/100 · ${m.agreeing}/${m.segments} ${tr('tratti concordi')} · ${m.minutes.toFixed(0)} min">${m.delay_ms > 0 ? '+' : ''}${m.delay_ms} ms · ${tr(m.level)}</span>
+          ${m.delay_ms !== (o.delay_ms || 0) ? `<button class="btn sm" data-act="fzUseSync" data-i="${i}">${tr('Usa questo valore')}</button>` : '<span class="muted" style="font-size:11px">✔</span>'}
+          <button class="btn sm ghost" data-act="fzAB" data-i="${i}" ${FZ.abBusy != null ? 'disabled' : ''}>${FZ.abBusy === i ? '⏳' : '▶'} ${tr('Prova A/B')}</button></div>
+          ${m.note ? `<div class="muted" style="font-size:11px;max-width:380px">${esc(tr(m.note))}</div>` : ''}` : '<span class="muted">—</span>'}</td>
+    </tr>`;
+  }).join('');
+  return `<div class="card"><h3>${tr('Tracce audio della guida')}<span class="right"><button class="btn sm" data-act="fzSync" ${FZ.busy ? 'disabled' : ''}>${FZ.busy === 'sync' ? '⏳ ' + tr('Misura in corso…') : '🎚 ' + tr('Misura il ritardo')}</button></span></h3>
+    <p class="muted" style="margin-top:0">${tr('Il ritardo si misura confrontando musica ed effetti sonori con l\'audio della versione HD, che è a tempo con le sue immagini: funziona anche se la lingua è diversa. Valori negativi anticipano l\'audio.')}</p>
+    <datalist id="langs">${LANGS.map((l) => `<option value="${l}">`).join('')}</datalist>
+    <table class="t"><thead><tr><th></th><th>${tr('Traccia')}</th><th>${tr('Lingua')}</th><th>${tr('Ritardo ms')}</th><th>${tr('Default')}</th><th>${tr('Misura')}</th></tr></thead><tbody>${rows}</tbody></table>
+    ${FZ.ab ? `<div class="ok-line" style="margin-top:10px">${tr('Spezzoni di prova pronti')}: <button class="btn sm" data-act="fzPlay" data-k="0">▶ A · ${tr('com\'è ora')}</button> <button class="btn sm" data-act="fzPlay" data-k="1">▶ B · ${FZ.ab.delay > 0 ? '+' : ''}${FZ.ab.delay} ms</button></div>` : ''}
+  </div>`;
+}
 listen('hybrid', (ev) => { FZ.prog = ev.payload; if (S.tab === 'fusion') fzProgRefresh(); });
 
 function fzProgRefresh() {
   const el = $('#fzProg'); if (!el || !FZ.prog) return;
-  const m = FZ.prog.message.match(/^(.*): fotogramma (\d+) di (\d+)$/);
-  const msg = m ? `${tr(m[1])}: ${tr('fotogramma')} ${(+m[2]).toLocaleString(i18nLocale())} / ${(+m[3]).toLocaleString(i18nLocale())}` : tr(FZ.prog.message);
+  const m = FZ.prog.message.match(/^(.*): (fotogramma|scena) (\d+) di (\d+)$/);
+  const msg = m ? `${tr(m[1])}: ${tr(m[2])} ${(+m[3]).toLocaleString(i18nLocale())} / ${(+m[4]).toLocaleString(i18nLocale())}` : tr(FZ.prog.message);
   el.innerHTML = `<div class="bar"><i style="width:${FZ.prog.percent.toFixed(1)}%"></i></div><div class="muted" style="margin-top:6px">${esc(msg)} · ${FZ.prog.percent.toFixed(0)}%</div>`;
 }
 function fzDrop(paths) {
@@ -2438,7 +2557,7 @@ function pgFusion() {
     // barra: dai tratti della guida (il resto è HD)
     for (const sc of p.guide_scenes) { if (sc.start > t) segs.push([t, sc.start, 1]); segs.push([sc.start, sc.start + sc.duration, 0]); t = sc.start + sc.duration; }
     if (t < total) segs.push([t, total, 1]);
-    res = `<div class="card"><h3>${tr('Risultato dell\'analisi')}<span class="right"><button class="btn sm" data-act="fzReport">📄 ${tr('Apri il rapporto completo')}</button></span></h3>
+    res = `<div class="card"><h3>${tr('Risultato dell\'analisi')}<span class="right">${aiLlm() ? `<button class="btn sm" data-act="fzReview" ${FZ.busy ? 'disabled' : ''} title="${tr('Un modello che legge le immagini ricontrolla i tratti HD brevi, dove un errore si vedrebbe di più')}">${FZ.busy === 'review' ? '⏳' : '🤖'} ${tr('Seconda opinione IA')}</button> ` : ''}<button class="btn sm" data-act="fzReport">📄 ${tr('Apri il rapporto completo')}</button></span></h3>
       ${p.warnings.map((w) => `<div class="warn-line">⚠ ${esc(tr(w))}</div>`).join('')}
       <div class="fz-stats">
         <div><b>${st.hd_percent.toFixed(1)}%</b><span>${tr('del film in HD')}</span></div>
@@ -2454,11 +2573,13 @@ function pgFusion() {
         ${tr('Colore delle scene della guida')}: ${p.colour_before.toFixed(1)} → ${p.colour_after.toFixed(1)} ·
         ${tr('Scene solo nella guida')}: ${p.guide_scenes.length}</div>
     </div>
+    ${fzReviewCard()}
+    ${fzTracksCard()}
     <div class="card"><h3>${tr('2. Creazione del film')}</h3>
       <div class="field row"><label>${tr('File da creare')}</label><div class="inline" style="flex:1"><input type="text" data-fz="output" value="${esc(FZ.opts.output)}" style="flex:1"><button class="btn sm" data-act="fzOut" ${FZ.busy ? 'disabled' : ''}>📂</button></div></div>
       ${row(tr('Encoder'), `<select data-fz="encoder"><option value="nvencc" ${FZ.opts.encoder === 'nvencc' ? 'selected' : ''}>NVEncC HEVC 10 bit (NVIDIA)</option><option value="x265" ${FZ.opts.encoder === 'x265' ? 'selected' : ''}>x265 10 bit (CPU, lento)</option></select>`)}
       ${row(tr('Qualità'), `<input type="number" data-fz="quality" data-t="num" step="0.5" min="10" max="35" value="${FZ.opts.quality}">`, tr('NVEncC: QVBR · x265: CRF · più basso = migliore (consigliato 18–22)'))}
-      ${row(tr('Ritardo audio e sottotitoli (ms)'), `<input type="number" data-fz="audio_delay_ms" data-t="num" step="10" value="${FZ.opts.audio_delay_ms}">`, tr('Di solito 0. Se il labiale della guida era già in ritardo nel file originale, un valore negativo lo anticipa (es. −250).'))}
+      ${row(tr(FZ.opts.tracks.length ? 'Ritardo sottotitoli (ms)' : 'Ritardo audio e sottotitoli (ms)'), `<input type="number" data-fz="audio_delay_ms" data-t="num" step="10" value="${FZ.opts.audio_delay_ms}">`, tr(FZ.opts.tracks.length ? 'Di solito uguale al ritardo della traccia audio principale.' : 'Di solito 0. Se il labiale della guida era già in ritardo nel file originale, un valore negativo lo anticipa (es. −250).'))}
       ${row(tr('Pulizia delle scene della guida'), `<label class="inline"><input type="checkbox" data-fz="denoise" ${FZ.opts.denoise ? 'checked' : ''}> ${tr('Riduzione rumore BM3D (scheda video se disponibile)')}</label>`)}
       <div class="inline" style="margin-top:12px"><button class="btn neon" data-act="fzEncode" ${FZ.busy ? 'disabled' : ''}>⧓ ${tr('Crea il film ibrido')}</button>
         ${FZ.busy === 'encode' ? `<button class="btn ghost" data-act="fzCancel">✕ ${tr('Annulla')}</button>` : ''}</div>
@@ -2490,6 +2611,7 @@ Object.assign(ACTIONS, {
     try {
       FZ.plan = await invoke('hybrid_analyze', { guide: FZ.guide, hd: FZ.hd });
       if (!FZ.opts.output) FZ.opts.output = fzDefaultOutput();
+      fzInitTracks();
     } catch (e) { FZ.err = errMsg(e); }
     FZ.busy = ''; FZ.prog = null; renderPage();
   },
@@ -2506,6 +2628,57 @@ Object.assign(ACTIONS, {
     FZ.busy = ''; FZ.prog = null; renderPage();
   },
   async fzCancel() { await invoke('hybrid_cancel'); },
+  async fzReview() {
+    if (!FZ.plan) return;
+    FZ.busy = 'review'; FZ.err = ''; FZ.prog = { percent: 0, message: 'Avvio' }; renderPage(); fzProgRefresh();
+    try { FZ.review = await invoke('hybrid_ai_review', { workDir: FZ.plan.work_dir }); FZ.rvSel = FZ.review.items.map((x) => !x.same); }
+    catch (e) { FZ.err = errMsg(e); }
+    FZ.busy = ''; FZ.prog = null; renderPage();
+  },
+  fzReviewClose() { FZ.review = null; renderPage(); },
+  async fzReviewApply() {
+    const ranges = FZ.review.items.filter((x, k) => FZ.rvSel[k]).map((x) => [x.start, x.duration]);
+    try { FZ.plan = await invoke('hybrid_use_guide', { workDir: FZ.plan.work_dir, ranges }); FZ.review = null; toast(`${ranges.length} ${tr('scene riportate alla guida')}`, 'ok'); }
+    catch (e) { toast(errMsg(e), 'err'); }
+    renderPage();
+  },
+  async fzSync() {
+    if (!FZ.plan) return;
+    FZ.busy = 'sync'; FZ.err = ''; FZ.prog = { percent: 0, message: 'Avvio' }; renderPage(); fzProgRefresh();
+    try {
+      FZ.sync = await invoke('hybrid_sync', { workDir: FZ.plan.work_dir });
+      const main = FZ.sync.find((m) => m.order === (FZ.opts.tracks.find((t) => t.default) || {}).order);
+      toast(main ? `${tr('Ritardo misurato')}: ${main.delay_ms} ms (${tr(main.level)})` : tr('Misura completata'), 'ok');
+    } catch (e) { FZ.err = errMsg(e); }
+    FZ.busy = ''; FZ.prog = null; renderPage();
+  },
+  fzUseSync(a) {
+    const i = +a.dataset.i, t = FZ.opts.tracks[i];
+    const m = (FZ.sync || []).find((x) => x.order === t.order);
+    if (!m) return;
+    t.delay_ms = m.delay_ms;
+    if (t.default) FZ.opts.audio_delay_ms = m.delay_ms; // i sottotitoli seguono la traccia principale
+    renderPage();
+  },
+  async fzAB(a) {
+    const i = +a.dataset.i, t = FZ.opts.tracks[i];
+    const m = (FZ.sync || []).find((x) => x.order === t.order);
+    const d = m ? m.delay_ms : t.delay_ms;
+    FZ.abBusy = i; renderPage();
+    try { const [A, B] = await invoke('hybrid_ab', { workDir: FZ.plan.work_dir, order: t.order, delayMs: d }); FZ.ab = { a: A, b: B, delay: d }; }
+    catch (e) { toast(errMsg(e), 'err'); }
+    FZ.abBusy = null; renderPage();
+  },
+  async fzPlay(a) { if (FZ.ab) await invoke('open_path', { path: a.dataset.k === '0' ? FZ.ab.a : FZ.ab.b, select: false }); },
+  async fzLang(a) {
+    const i = +a.dataset.i, t = FZ.opts.tracks[i];
+    FZ.langBusy = i; renderPage();
+    try {
+      const r = await invoke('ai_track_language', { path: FZ.plan.guide.path, audioOrder: t.order, duration: FZ.plan.guide.duration });
+      if (r.language) { t.language = r.language; toast(`${tr('Lingua')}: ${r.language}`, 'ok'); } else toast(tr('Lingua non riconosciuta'));
+    } catch (e) { toast(errMsg(e), 'err'); }
+    FZ.langBusy = null; renderPage();
+  },
   async fzReport() { if (FZ.plan) await invoke('open_path', { path: FZ.plan.report, select: false }); },
   async fzShow() { if (FZ.done) await invoke('open_path', { path: FZ.done, select: true }); },
 });
@@ -2514,6 +2687,17 @@ function fzSet(el) {
   if (el.dataset.t === 'num') v = parseFloat(v) || 0;
   FZ.opts[el.dataset.fz] = v;
 }
+document.addEventListener('change', (e) => { const k = e.target?.dataset?.rv; if (k != null && FZ.rvSel) { FZ.rvSel[+k] = e.target.checked; renderPage(); } });
+function fztSet(el) {
+  const t = FZ.opts.tracks[+el.dataset.fzt]; if (!t) return;
+  const f = el.dataset.f;
+  if (f === 'enabled') t.enabled = el.checked;
+  else if (f === 'default') FZ.opts.tracks.forEach((x, k) => { x.default = k === +el.dataset.fzt; });
+  else if (f === 'delay_ms') t.delay_ms = parseInt(el.value, 10) || 0;
+  else t[f] = el.value.trim();
+}
+document.addEventListener('input', (e) => { if (e.target?.dataset?.fzt && e.target.type !== 'checkbox' && e.target.type !== 'radio') fztSet(e.target); });
+document.addEventListener('change', (e) => { if (e.target?.dataset?.fzt) { fztSet(e.target); if (e.target.type === 'checkbox') renderPage(); } });
 document.addEventListener('input', (e) => { if (e.target?.dataset?.fz && e.target.type !== 'checkbox' && e.target.tagName !== 'SELECT') fzSet(e.target); });
 document.addEventListener('change', (e) => { if (e.target?.dataset?.fz) fzSet(e.target); });
 
@@ -2556,6 +2740,7 @@ document.getElementById('splash')?.addEventListener('click', () => hideSplash(tr
   renderNav(); renderTop(); renderPage(); renderSummary(); renderStatus();
   try {
     [S.info, S.settings, S.templates] = await Promise.all([invoke('app_info'), invoke('get_settings'), invoke('list_templates')]);
+    aiRefresh();
     applyTheme(S.settings?.theme || 'obsidian');
     i18nSetLang(S.settings.language || 'it');
     S.project.container = S.settings.default_container || 'mkv';

@@ -13,6 +13,7 @@ pub mod feat;
 pub mod fp;
 pub mod report;
 pub mod script;
+pub mod sync;
 
 use super::media;
 use super::tools::{self, Settings};
@@ -39,6 +40,10 @@ pub struct SourceInfo {
     pub frames: usize,
     pub duration: f64,
     pub crop: fp::Crop,
+    /// Tracce audio (per la sincronizzazione e il mux)
+    pub audio: Vec<media::AudioStream>,
+    /// Tracce sottotitoli: lingua di ognuna
+    pub subtitles: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -82,11 +87,26 @@ pub struct EncodeOptions {
     pub audio_delay_ms: i64,
     pub denoise: bool,
     pub keep_temp: bool,
+    /// Scelte per ogni traccia audio della guida (vuoto = tutte, con `audio_delay_ms`)
+    pub tracks: Vec<TrackOpt>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct TrackOpt {
+    /// Posizione tra le tracce audio della guida
+    pub order: u32,
+    pub enabled: bool,
+    /// ISO 639-2 (vuoto = invariata)
+    pub language: String,
+    pub delay_ms: i64,
+    pub default: bool,
+    pub title: String,
 }
 
 impl Default for EncodeOptions {
     fn default() -> Self {
-        EncodeOptions { output: String::new(), encoder: "nvencc".into(), quality: 20.0, audio_delay_ms: 0, denoise: true, keep_temp: false }
+        EncodeOptions { output: String::new(), encoder: "nvencc".into(), quality: 20.0, audio_delay_ms: 0, denoise: true, keep_temp: false, tracks: Vec::new() }
     }
 }
 
@@ -124,6 +144,8 @@ fn source_info(s: &Settings, path: &str) -> Result<SourceInfo, String> {
         frames,
         duration: mi.duration,
         crop: fp::Crop { x: c.left, y: c.top, w, h },
+        audio: mi.audio.clone(),
+        subtitles: mi.subtitles.iter().map(|x| x.language.clone()).collect(),
     })
 }
 
@@ -175,6 +197,7 @@ pub fn analyze(s: &Settings, guide: &str, hd: &str, emit: &(dyn Fn(HybridProgres
     hi.frames = hf.count;
 
     let al = align::align(&gf, &hf, gi.fps, hi.fps, &align::Params::default(), &CANCEL, &|f, m| say(0.45 + 0.4 * f, m))?;
+    sync::save_j(&wd.join("j.bin"), &al.j)?;
     let mut warnings = Vec::new();
     if al.stats.hd_percent < 30.0 {
         warnings.push("Le due versioni hanno poche scene in comune: controlla che siano lo stesso film.".to_string());
@@ -283,6 +306,305 @@ pub fn analyze(s: &Settings, guide: &str, hd: &str, emit: &(dyn Fn(HybridProgres
 pub fn load_plan(work_dir: &str) -> Result<HybridPlan, String> {
     let s = std::fs::read_to_string(Path::new(work_dir).join("plan.json")).map_err(|_| "Analisi non trovata: ripetila.".to_string())?;
     serde_json::from_str(&s).map_err(|e| e.to_string())
+}
+
+// ───────────────────────────── audio della guida ─────────────────────────────
+
+/// Numeri di traccia di mkvmerge per audio e sottotitoli, nell'ordine del file
+fn mkv_ids(mkvmerge: &Path, path: &str) -> (Vec<u64>, Vec<u64>) {
+    let (mut a, mut sb) = (Vec::new(), Vec::new());
+    if let Ok((o, _, _)) = util::run_capture(mkvmerge, &["-J", path]) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&o) {
+            for t in v["tracks"].as_array().cloned().unwrap_or_default() {
+                let id = t["id"].as_u64().unwrap_or(0);
+                match t["type"].as_str().unwrap_or("") {
+                    "audio" => a.push(id),
+                    "subtitles" => sb.push(id),
+                    _ => {}
+                }
+            }
+        }
+    }
+    (a, sb)
+}
+
+/// Opzioni di mkvmerge per tracce audio e sottotitoli della guida
+fn guide_mux_args(mkvmerge: &Path, guide: &str, o: &EncodeOptions) -> Vec<String> {
+    let mut m = Vec::new();
+    if o.tracks.is_empty() {
+        if o.audio_delay_ms != 0 {
+            m.push("--sync".into());
+            m.push(format!("-1:{}", o.audio_delay_ms));
+        }
+        return m;
+    }
+    let (aids, sids) = mkv_ids(mkvmerge, guide);
+    let mut keep = Vec::new();
+    for t in &o.tracks {
+        let Some(id) = aids.get(t.order as usize) else { continue };
+        if !t.enabled {
+            continue;
+        }
+        keep.push(id.to_string());
+        if t.delay_ms != 0 {
+            m.push("--sync".into());
+            m.push(format!("{id}:{}", t.delay_ms));
+        }
+        if !t.language.trim().is_empty() {
+            m.push("--language".into());
+            m.push(format!("{id}:{}", t.language.trim()));
+        }
+        if !t.title.trim().is_empty() {
+            m.push("--track-name".into());
+            m.push(format!("{id}:{}", t.title.trim()));
+        }
+        m.push("--default-track-flag".into());
+        m.push(format!("{id}:{}", if t.default { "yes" } else { "no" }));
+    }
+    if !keep.is_empty() && aids.len() > 0 {
+        m.push("--audio-tracks".into());
+        m.push(keep.join(","));
+    }
+    // i sottotitoli seguono il ritardo generale
+    if o.audio_delay_ms != 0 {
+        for id in sids {
+            m.push("--sync".into());
+            m.push(format!("{id}:{}", o.audio_delay_ms));
+        }
+    }
+    m
+}
+
+fn env_cached(ffmpeg: &Path, path: &str, order: u32, cache: &Path) -> Result<Vec<f32>, String> {
+    if let Ok(b) = std::fs::read(cache) {
+        if b.len() >= 4 {
+            return Ok(b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect());
+        }
+    }
+    let a = sync::read_audio(ffmpeg, path, order)?;
+    let e = sync::onset_envelope(&a);
+    let mut b = Vec::with_capacity(e.len() * 4);
+    for v in &e {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    let _ = std::fs::write(cache, b);
+    Ok(e)
+}
+
+/// Ritardo di ogni traccia audio della guida rispetto alle immagini, misurato sull'audio HD
+pub fn measure_sync(s: &Settings, work_dir: &str, emit: &(dyn Fn(HybridProgress) + Sync)) -> Result<Vec<sync::SyncResult>, String> {
+    CANCEL.store(false, Ordering::SeqCst);
+    let say = |p: f64, m: &str| emit(HybridProgress { percent: (p * 100.0).clamp(0.0, 100.0), message: m.into() });
+    let plan = load_plan(work_dir)?;
+    let wd = PathBuf::from(work_dir);
+    let j = sync::load_j(&wd.join("j.bin")).ok_or("Dati del montaggio mancanti: ripeti l'analisi (serve la versione 1.2).")?;
+    let ffmpeg = tools::require(s, "ffmpeg")?;
+    let gtracks = if plan.guide.audio.is_empty() { media::probe(s, &plan.guide.path)?.audio } else { plan.guide.audio.clone() };
+    if gtracks.is_empty() {
+        return Err("La guida non ha tracce audio.".into());
+    }
+    let hd_has = if plan.hd.audio.is_empty() { !media::probe(s, &plan.hd.path)?.audio.is_empty() } else { true };
+    if !hd_has {
+        return Err("La versione HD non ha audio: non c'è un riferimento per misurare il ritardo.".into());
+    }
+    say(0.02, "Lettura dell'audio dei due film");
+    let total = gtracks.len() + 1;
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    let step = || {
+        let d = done.fetch_add(1, Ordering::SeqCst) + 1;
+        say(0.02 + 0.88 * d as f64 / total as f64, "Lettura dell'audio dei due film");
+    };
+    let (he, ges) = std::thread::scope(|sc| {
+        let h = sc.spawn(|| {
+            let r = env_cached(&ffmpeg, &plan.hd.path, 0, &wd.join("hd_a0.env"));
+            step();
+            r
+        });
+        let gs: Vec<_> = gtracks
+            .iter()
+            .map(|t| {
+                let (ff, gp, ord, wd, step) = (&ffmpeg, &plan.guide.path, t.order, &wd, &step);
+                sc.spawn(move || {
+                    let r = env_cached(ff, gp, ord, &wd.join(format!("guide_a{ord}.env")));
+                    step();
+                    r
+                })
+            })
+            .collect();
+        (h.join().map_err(|_| "errore interno".to_string()), gs.into_iter().map(|g| g.join().map_err(|_| "errore interno".to_string())).collect::<Vec<_>>())
+    });
+    let he = he??;
+    if CANCEL.load(Ordering::SeqCst) {
+        return Err("Annullato".into());
+    }
+    say(0.92, "Confronto degli attacchi dei suoni");
+    let mut out = Vec::new();
+    for (t, ge) in gtracks.iter().zip(ges) {
+        let ge = ge??;
+        out.push(sync::measure_env(&ge, &he, &j, plan.fps_out, plan.hd.fps, t.order));
+    }
+    say(1.0, "Misura completata");
+    Ok(out)
+}
+
+/// Due spezzoni di 30 s della guida, con l'audio com'è (A) e spostato (B), per sentire la differenza
+pub fn ab_clips(s: &Settings, work_dir: &str, order: u32, delay_ms: i64) -> Result<(String, String), String> {
+    let plan = load_plan(work_dir)?;
+    let wd = PathBuf::from(work_dir);
+    let ffmpeg = tools::require(s, "ffmpeg")?;
+    // istante: metà del tratto HD più lungo (di solito dialogo con musica ed effetti), altrimenti al 40%
+    let mut at = plan.guide.duration * 0.4;
+    if let Some(j) = sync::load_j(&wd.join("j.bin")) {
+        let (mut best, mut t) = ((0usize, 0usize), 0usize);
+        while t < j.len() {
+            let mut u = t + 1;
+            while u < j.len() && (j[u] >= 0) == (j[t] >= 0) {
+                u += 1;
+            }
+            if j[t] >= 0 && u - t > best.1 - best.0 {
+                best = (t, u);
+            }
+            t = u;
+        }
+        if best.1 > best.0 {
+            at = ((best.0 + best.1) as f64 / 2.0 / plan.fps_out - 15.0).max(0.0);
+        }
+    }
+    let make = |name: &str, shift: i64| -> Result<String, String> {
+        let out = wd.join(name);
+        let ta = (at - shift as f64 / 1000.0).max(0.0);
+        let args: Vec<String> = vec![
+            "-hide_banner".into(), "-nostdin".into(), "-loglevel".into(), "error".into(), "-y".into(),
+            "-ss".into(), format!("{at:.3}"), "-i".into(), plan.guide.path.clone(),
+            "-ss".into(), format!("{ta:.3}"), "-i".into(), plan.guide.path.clone(),
+            "-t".into(), "30".into(), "-map".into(), "0:v:0".into(), "-map".into(), format!("1:a:{order}"),
+            "-vf".into(), "scale=-2:480".into(), "-c:v".into(), "libx264".into(), "-preset".into(), "veryfast".into(), "-crf".into(), "21".into(),
+            "-c:a".into(), "aac".into(), "-b:a".into(), "192k".into(), out.display().to_string(),
+        ];
+        let (_, e, ok) = util::run_capture_bytes(&ffmpeg, &args)?;
+        if !ok {
+            return Err(format!("Spezzone non creato: {}", e.trim()));
+        }
+        Ok(out.display().to_string())
+    };
+    Ok((make(&format!("prova_A_traccia{}.mp4", order + 1), 0)?, make(&format!("prova_B_traccia{}_{delay_ms}ms.mp4", order + 1), delay_ms)?))
+}
+
+// ───────────────────────────── seconda opinione dell'IA ─────────────────────────────
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct ReviewItem {
+    pub start: f64,
+    pub duration: f64,
+    /// true = stessa scena (resta HD); false = l'IA vede una differenza → torna alla guida
+    pub same: bool,
+    pub reason: String,
+    pub guide_jpg: String,
+    pub hd_jpg: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct ReviewResult {
+    pub service: String,
+    pub checked: usize,
+    pub switched: usize,
+    pub items: Vec<ReviewItem>,
+    pub plan: HybridPlan,
+}
+
+/// I tratti HD brevi in mezzo a scene della guida sono i punti dove un errore si vede di più (e dove il
+/// confronto delle impronte è meno sicuro): un modello che legge le immagini li ricontrolla uno per uno.
+/// Se dice che non sono la stessa inquadratura, quei fotogrammi tornano alla guida. Facoltativo.
+pub fn ai_review(s: &Settings, work_dir: &str, emit: &(dyn Fn(HybridProgress) + Sync)) -> Result<ReviewResult, String> {
+    CANCEL.store(false, Ordering::SeqCst);
+    let say = |p: f64, m: &str| emit(HybridProgress { percent: (p * 100.0).clamp(0.0, 100.0), message: m.into() });
+    let sv = super::ai::llm_or_err(s)?;
+    let plan = load_plan(work_dir)?;
+    let wd = PathBuf::from(work_dir);
+    let j = sync::load_j(&wd.join("j.bin")).ok_or("Dati del montaggio mancanti: ripeti l'analisi.")?;
+    let ffmpeg = tools::require(s, "ffmpeg")?;
+    let fps = plan.fps_out;
+    // tratti HD brevi (< 4 s)
+    let mut runs = Vec::new();
+    let mut t = 0usize;
+    while t < j.len() {
+        let mut u = t + 1;
+        while u < j.len() && (j[u] >= 0) == (j[t] >= 0) {
+            u += 1;
+        }
+        if j[t] >= 0 && ((u - t) as f64) < 4.0 * fps {
+            runs.push((t, u));
+        }
+        t = u;
+    }
+    runs.truncate(80);
+    let mut res = ReviewResult { service: format!("{} · {}", sv.name, sv.model), ..Default::default() };
+    for (k, &(a, b)) in runs.iter().enumerate() {
+        if CANCEL.load(Ordering::SeqCst) {
+            return Err("Annullato".into());
+        }
+        say(k as f64 / runs.len().max(1) as f64, &format!("Seconda opinione IA: scena {} di {}", k + 1, runs.len()));
+        let m = (a + b) / 2;
+        let gi = align::guide_index(m, plan.ratio, plan.guide.frames);
+        let (Some(gj), Some(hj)) = (report::thumb(&ffmpeg, &plan.guide.path, gi, plan.guide.fps), report::thumb(&ffmpeg, &plan.hd.path, j[m].max(0) as usize, plan.hd.fps)) else { continue };
+        let (same, reason) = match super::ai::same_moment(&sv, &gj, &hj) {
+            Ok(x) => x,
+            Err(e) => {
+                if k == 0 {
+                    return Err(e);
+                }
+                continue;
+            }
+        };
+        res.checked += 1;
+        if !same {
+            res.switched += 1;
+        }
+        res.items.push(ReviewItem { start: a as f64 / fps, duration: (b - a) as f64 / fps, same, reason, guide_jpg: gj, hd_jpg: hj });
+    }
+    say(1.0, "Revisione completata");
+    res.plan = plan;
+    Ok(res)
+}
+
+/// Riporta alla guida i tratti indicati (inizio, durata in secondi) e aggiorna montaggio e riepilogo
+pub fn use_guide_for(work_dir: &str, ranges: &[(f64, f64)], why: &str) -> Result<HybridPlan, String> {
+    let mut plan = load_plan(work_dir)?;
+    let wd = PathBuf::from(work_dir);
+    let mut j = sync::load_j(&wd.join("j.bin")).ok_or("Dati del montaggio mancanti: ripeti l'analisi.")?;
+    let fps = plan.fps_out;
+    let n = j.len();
+    for &(st, du) in ranges {
+        let a = ((st * fps).round() as usize).min(n);
+        let b = (((st + du) * fps).round() as usize).min(n);
+        for x in &mut j[a..b] {
+            *x = -1;
+        }
+    }
+    sync::save_j(&wd.join("j.bin"), &j)?;
+    plan.edl = script::build_edl(&j, plan.ratio, plan.guide.frames);
+    let hd = j.iter().filter(|x| **x >= 0).count();
+    plan.stats.hd_percent = hd as f64 * 100.0 / n.max(1) as f64;
+    plan.stats.hd_min = hd as f64 / fps / 60.0;
+    plan.stats.guide_min = (n - hd) as f64 / fps / 60.0;
+    let mut scenes = Vec::new();
+    let mut t = 0usize;
+    while t < n {
+        let mut u = t + 1;
+        while u < n && (j[u] >= 0) == (j[t] >= 0) {
+            u += 1;
+        }
+        if j[t] < 0 && (u - t) as f64 / fps >= 1.0 {
+            scenes.push(SceneInfo { start: t as f64 / fps, duration: (u - t) as f64 / fps });
+        }
+        t = u;
+    }
+    plan.guide_scenes = scenes;
+    plan.warnings.push(format!("{why}: {} tratti riportati alla guida. Il rapporto HTML mostra l'analisi originale.", ranges.len()));
+    std::fs::write(wd.join("plan.json"), serde_json::to_string(&plan).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    Ok(plan)
 }
 
 // ───────────────────────────── codifica ─────────────────────────────
@@ -491,10 +813,7 @@ pub fn encode(s: &Settings, plan: &HybridPlan, o: &EncodeOptions, emit: &(dyn Fn
         video.display().to_string(),
         "--no-video".into(),
     ];
-    if o.audio_delay_ms != 0 {
-        margs.push("--sync".into());
-        margs.push(format!("-1:{}", o.audio_delay_ms));
-    }
+    margs.extend(guide_mux_args(&mkvmerge, &plan.guide.path, o));
     margs.push(plan.guide.path.clone());
     let refs: Vec<&str> = margs.iter().map(|x| x.as_str()).collect();
     let (_, merr, mok) = util::run_capture(&mkvmerge, &refs)?;

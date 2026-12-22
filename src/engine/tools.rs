@@ -49,6 +49,14 @@ pub struct Settings {
     pub quality_report: bool,
     /// Tema grafico: obsidian (predefinito) | synthwave | matrix | gold | bloodmoon | abyss | arctic
     pub theme: String,
+    /// IA locale facoltativa (Basalt, Strata, Ollama, LM Studio…): indirizzo e modello; vuoto = ricerca automatica
+    pub ai_llm_url: String,
+    pub ai_llm_model: String,
+    /// Servizio audio facoltativo (VoiceStudio o server compatibile con l'API di trascrizione OpenAI)
+    pub ai_audio_url: String,
+    pub ai_audio_model: String,
+    /// Usa i servizi IA locali quando sono disponibili
+    pub ai_enabled: bool,
 }
 
 impl Default for Settings {
@@ -76,6 +84,11 @@ impl Default for Settings {
             language: "it".into(),
             theme: "obsidian".into(),
             quality_report: true,
+            ai_llm_url: String::new(),
+            ai_llm_model: String::new(),
+            ai_audio_url: String::new(),
+            ai_audio_model: String::new(),
+            ai_enabled: true,
         }
     }
 }

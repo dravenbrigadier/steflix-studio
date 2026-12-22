@@ -12,7 +12,7 @@
 
 <p align="center">
   <b>Windows video encoder written in Rust, with NVIDIA / Intel / AMD hardware acceleration</b><br>
-  Inspired by StaxRip · 4K HDR → 1080p SDR · queue with result checking · profiles · multiplexer
+  Inspired by StaxRip · 4K HDR → 1080p SDR · queue with result checking · profiles · multiplexer · merge two editions · optional local AI
 </p>
 
 <p align="center">
@@ -154,11 +154,18 @@ The application builds the command lines, runs them in a queue, reads the progre
 - **🎯 Quality report**: after each job the file is compared with the original (VMAF) at 6 points of the movie, with a score, a chart and bitrate advice.
 - **Time and size estimate**: for each job, and for the whole queue with the expected finish time. It learns from the jobs already done on your PC, so it gets more accurate over time.
 
-### 🎬 Version merge (new in 1.1.0)
+### 🎬 Version merge
 - Rebuilds a film from **two different editions**: the *guide* (e.g. the Italian version, perhaps SD and with extra scenes) provides the cut, audio and subtitles; where the scenes match, the video of the *HD version* is used (e.g. a restored foreign edition, even with a different cut).
 - Scenes found only in the guide are cleaned (deblock, BM3D), upscaled (nnedi3) and matched in **colour** and **framing** to the HD, so the transitions don't show.
 - Fully automatic: relative speed (same frames, PAL speed-up, real-time 25 fps), geometry, frame-by-frame matching with dynamic programming, transitions aligned to cuts, no freeze frames when the guide stretches a shot, every frame verified.
 - **Visual report** with HD percentage, film timeline and thumbnails of guide-only scenes; frame numbering checked in VapourSynth before encoding (NVEncC HEVC 10-bit or x265) and muxing with the guide's audio, subtitles and chapters.
+- **🎚 Audio sync (1.2)**: measures the delay of each guide audio track by comparing music and effects with the HD version's audio, even when the language differs; per-track language, delay and default flag, with an **A/B test** to listen to before encoding.
+- **🤖 AI second opinion (1.2, optional)**: a model that reads images rechecks the short HD stretches and offers to send the wrong ones back to the guide.
+
+### 🤖 Local AI (optional, new in 1.2)
+- Steflix Studio **ships no AI models**: if a compatible service is running on the PC or the network it is detected automatically and used through its API; otherwise everything works as usual.
+- Supported services: **[Basalt](https://github.com/jesdga95/basalt) / Strata** (port 8080), **Ollama** (11434), **LM Studio** (1234) and any OpenAI-compatible server for text and images; **[VoiceStudio](https://github.com/debpalash/voicestudio)** (3900) or a Whisper server for audio. Addresses and model can be set in *Settings › Local AI*.
+- **Explain with AI** for failed jobs (what went wrong and what to change, in the interface language), **language detection** for audio tracks, **second opinion** in Version merge.
 
 ### Multiplexer (mkvmerge)
 - Works like the MKVToolNix GUI: it merges tracks taken from **different files into one MKV without re-encoding**. For example, the best video from one source and the Italian audio from another.
@@ -256,7 +263,8 @@ src/engine/
   queue.rs             queue, execution, progress, safe mode, anomalies
   verify.rs            final file check and anomaly detection
   mux.rs               Multiplexer (mkvmerge)
-  hybrid/              Version merge: fingerprints, alignment, colour, script, report
+  hybrid/              Version merge: fingerprints, alignment, colour, audio sync, script, report
+  ai.rs                optional local AI (Basalt/Strata, Ollama, LM Studio, VoiceStudio)
   updater.rs           codec and plugin updates
   appupdate.rs         program updates from GitHub Releases
   templates.rs         profiles and audio rules

@@ -12,7 +12,7 @@
 
 <p align="center">
   <b>Encoder video per Windows scritto in Rust, con accelerazione hardware NVIDIA / Intel / AMD</b><br>
-  Ispirato a StaxRip · 4K HDR → 1080p SDR · coda con controllo del risultato · profili · multiplexer
+  Ispirato a StaxRip · 4K HDR → 1080p SDR · coda con controllo del risultato · profili · multiplexer · fusione di due edizioni · IA locale facoltativa
 </p>
 
 <p align="center">
@@ -143,11 +143,18 @@ Il programma costruisce le righe di comando, le esegue in coda, legge l'avanzame
 - **🎯 Pagella di qualità**: a fine lavoro il file viene confrontato con l'originale (VMAF) in 6 punti del film, con voto, grafico e consiglio sul bitrate.
 - **Stima di tempo e dimensione**: per ogni lavoro, e per tutta la coda con l'orario di fine. Impara dai lavori già fatti sul tuo PC, quindi diventa più precisa con l'uso.
 
-### 🎬 Fusione versioni (novità 1.1.0)
+### 🎬 Fusione versioni
 - Ricostruisce un film da **due edizioni diverse**: dalla *guida* (es. la versione italiana, magari SD e con scene in più) si tengono montaggio, audio e sottotitoli; dove le scene coincidono si usa il video della *versione HD* (es. un'edizione straniera restaurata, anche con montaggio diverso).
 - Le scene presenti solo nella guida vengono ripulite (deblock, BM3D), ingrandite (nnedi3) e adattate in **colore** e **inquadratura** all'HD, così i passaggi non si notano.
 - Tutto automatico: velocità relativa (stessi fotogrammi, PAL accelerato, 25 fps in tempo reale), geometria, abbinamento fotogramma per fotogramma con programmazione dinamica, passaggi allineati ai tagli, niente fermo immagine quando la guida allunga un'inquadratura, verifica di ogni fotogramma.
 - **Rapporto visivo** con percentuale in HD, barra del film e miniature delle scene solo nella guida; verifica della numerazione in VapourSynth prima della codifica (NVEncC HEVC 10 bit o x265) e mux con audio, sottotitoli e capitoli della guida.
+- **🎚 Sincronizzazione dell'audio (1.2)**: misura da sola il ritardo di ogni traccia audio della guida confrontando musica ed effetti con l'audio della versione HD, anche se la lingua è diversa; per ogni traccia lingua, ritardo e traccia predefinita, con **prova A/B** da ascoltare prima di codificare.
+- **🤖 Seconda opinione IA (1.2, facoltativa)**: un modello che legge le immagini ricontrolla i tratti HD brevi e propone di riportare alla guida quelli sbagliati.
+
+### 🤖 IA locale (facoltativa, novità 1.2)
+- Steflix Studio **non contiene modelli di IA**: se sul PC o in rete è acceso un servizio compatibile lo trova da solo e lo usa via API, altrimenti tutto funziona come sempre.
+- Servizi riconosciuti: **[Basalt](https://github.com/jesdga95/basalt) / Strata** (porta 8080), **Ollama** (11434), **LM Studio** (1234) e qualsiasi server compatibile OpenAI per testo e immagini; **[VoiceStudio](https://github.com/debpalash/voicestudio)** (3900) o un server Whisper per l'audio. Indirizzi e modello si possono indicare in *Impostazioni › IA locale*.
+- **Spiega con IA** sui lavori non riusciti (cosa è andato storto e cosa cambiare, nella lingua dell'interfaccia), **riconoscimento della lingua** delle tracce audio, **seconda opinione** nella Fusione versioni.
 
 ### Multiplexer (mkvmerge)
 - Come la GUI di MKVToolNix: unisce in un MKV tracce prese da **file diversi senza ricodificare**. Esempio: il video migliore da una fonte e l'audio italiano da un'altra.
@@ -234,7 +241,8 @@ src/engine/
   queue.rs             coda, esecuzione, avanzamento, modalità sicura, anomalie
   verify.rs            controllo del file finale e riconoscimento delle anomalie
   mux.rs               Multiplexer (mkvmerge)
-  hybrid/              Fusione versioni: impronte, allineamento, colore, script, rapporto
+  hybrid/              Fusione versioni: impronte, allineamento, colore, sincronizzazione audio, script, rapporto
+  ai.rs                IA locale facoltativa (Basalt/Strata, Ollama, LM Studio, VoiceStudio)
   updater.rs           aggiornamento di codec e plugin
   appupdate.rs         aggiornamento del programma dalle Release di GitHub
   templates.rs         profili e regole audio

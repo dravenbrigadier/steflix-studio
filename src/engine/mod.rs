@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod appupdate;
 pub mod autoq;
 pub mod cmdbuild;

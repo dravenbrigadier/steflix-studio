@@ -437,8 +437,84 @@ async fn hybrid_encode(app: tauri::AppHandle, state: State<'_, AppState>, work_d
 }
 
 #[tauri::command]
+async fn hybrid_sync(app: tauri::AppHandle, state: State<'_, AppState>, work_dir: String) -> Result<Vec<engine::hybrid::sync::SyncResult>, String> {
+    let s = state.settings();
+    blocking(move || {
+        let emit = |p: engine::hybrid::HybridProgress| {
+            let _ = app.emit("hybrid", p);
+        };
+        engine::hybrid::measure_sync(&s, &work_dir, &emit)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn hybrid_ab(state: State<'_, AppState>, work_dir: String, order: u32, delay_ms: i64) -> Result<(String, String), String> {
+    let s = state.settings();
+    blocking(move || engine::hybrid::ab_clips(&s, &work_dir, order, delay_ms)).await
+}
+
+#[tauri::command]
+async fn hybrid_ai_review(app: tauri::AppHandle, state: State<'_, AppState>, work_dir: String) -> Result<engine::hybrid::ReviewResult, String> {
+    let s = state.settings();
+    blocking(move || {
+        let emit = |p: engine::hybrid::HybridProgress| {
+            let _ = app.emit("hybrid", p);
+        };
+        engine::hybrid::ai_review(&s, &work_dir, &emit)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn hybrid_use_guide(work_dir: String, ranges: Vec<(f64, f64)>) -> Result<engine::hybrid::HybridPlan, String> {
+    blocking(move || engine::hybrid::use_guide_for(&work_dir, &ranges, "Revisione IA")).await
+}
+
+#[tauri::command]
 fn hybrid_cancel() {
     engine::hybrid::CANCEL.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+// ───────────── IA locale (facoltativa) ─────────────
+
+#[tauri::command]
+async fn ai_status(state: State<'_, AppState>) -> Result<engine::ai::AiStatus, String> {
+    let s = state.settings();
+    blocking(move || Ok(engine::ai::discover(&s))).await
+}
+
+#[tauri::command]
+async fn ai_test(state: State<'_, AppState>) -> Result<String, String> {
+    let s = state.settings();
+    blocking(move || {
+        let sv = engine::ai::llm_or_err(&s)?;
+        let t = std::time::Instant::now();
+        let r = engine::ai::chat(&sv, "", "Reply with the single word OK.", &[], 20, 120.0)?;
+        Ok(format!("{} · {} · {:.1} s · «{}»", sv.name, sv.model, t.elapsed().as_secs_f64(), r.chars().take(60).collect::<String>()))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn ai_explain_job(state: State<'_, AppState>, id: u64, ui_lang: String) -> Result<String, String> {
+    let s = state.settings();
+    let job = state.queue.snapshot().0.into_iter().find(|j| j.id == id).ok_or("Lavoro non trovato")?;
+    blocking(move || {
+        let mut log = queue::read_log(id);
+        if !job.error.is_empty() {
+            log.push_str("\nERROR: ");
+            log.push_str(&job.error);
+        }
+        engine::ai::explain_error(&s, &ui_lang, &job.commands.join("\n"), &log)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn ai_track_language(state: State<'_, AppState>, path: String, audio_order: u32, duration: f64) -> Result<engine::ai::LangResult, String> {
+    let s = state.settings();
+    blocking(move || engine::ai::detect_track_language(&s, &path, audio_order, duration)).await
 }
 
 // ───────────── multiplexer (mkvmerge) ─────────────
@@ -636,6 +712,14 @@ fn main() {
             hybrid_analyze,
             hybrid_encode,
             hybrid_cancel,
+            hybrid_sync,
+            hybrid_ab,
+            hybrid_ai_review,
+            hybrid_use_guide,
+            ai_status,
+            ai_test,
+            ai_explain_job,
+            ai_track_language,
             app_update_check,
             app_update_install,
             app_restart,
