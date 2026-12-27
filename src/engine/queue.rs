@@ -809,9 +809,8 @@ impl Queue {
                 Some(r) => self.log(id, &logf, &format!("Saltata: {r}.")),
                 None => {
                     let steps = plan.steps.len();
-                    let t0 = std::time::Instant::now();
                     let prog = |pct: f64, msg: String| {
-                        self.set_progress(id, pct, "Pagella di qualità", steps, steps + 1, 0.0, "", &fmt_dur(t0.elapsed().as_secs_f64()), &msg);
+                        self.set_progress(id, pct, "Pagella di qualità", steps, steps + 1, 0.0, "", &fmt_dur(started.elapsed().as_secs_f64()), &msg);
                     };
                     match super::quality::run(p, settings, &self.cancel, &prog) {
                         Ok(r) => {

@@ -705,7 +705,7 @@ pub fn encode(s: &Settings, plan: &HybridPlan, o: &EncodeOptions, emit: &(dyn Fn
         return Err(format!("VapourSynth: {}", err.lines().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" | ")));
     }
     data.guide_offset = script::verify_offsets(&raw, &|i| (i < gf.count).then(|| gf.frame(i).to_vec()), &gs, 0)?;
-    data.hd_offset = script::verify_offsets(&raw, &|i| (i < hf.count).then(|| hf.frame(i).to_vec()), &hs, gs.len())?;
+    data.hd_offset = script::verify_offsets(&raw, &|i| (i < hf.count).then(|| hf.frame(i).to_vec()), &hs, gs.len() * 7)?;
     drop(gf);
     drop(hf);
     if CANCEL.load(Ordering::SeqCst) {

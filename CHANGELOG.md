@@ -2,6 +2,13 @@
 
 🇮🇹 Le voci sono in italiano, con un riassunto in inglese. · 🇬🇧 Entries are in Italian with an English summary.
 
+## 1.2.1
+
+- **Fusione versioni: corretto un errore che fermava il lavoro prima della codifica** con il messaggio "Verifica degli indici: troppo pochi campioni affidabili": il controllo dei fotogrammi della versione HD guardava quelli della guida. *Version merge: fixed a frame check that stopped the job before encoding.*
+- **Fusione versioni compatibile con ffmpeg 9**, che ha eliminato una vecchia opzione usata nell'analisi. *Version merge now works with ffmpeg 9.*
+- Con ffmpeg 9 non vengono più segnalati come anomalie alcuni avvisi innocui su metadati e sottotitoli. *Harmless ffmpeg 9 warnings are no longer reported as anomalies.*
+- A lavoro finito il tempo indicato comprende anche la codifica, non solo la pagella di qualità. *Elapsed time now covers encoding too, not just the quality report.*
+
 ## 1.2.0
 
 - **Fusione versioni: sincronizzazione dell'audio misurata da sola.** Il pulsante *Misura il ritardo* confronta musica ed effetti sonori di ogni traccia audio della guida con l'audio della versione HD (che è a tempo con le sue immagini) nei tratti in comune: funziona anche se la lingua è diversa e dice quanto è affidabile il valore, segnalando se il ritardo cambia lungo il film. Provato su *Latitudine Zero*: −240 ms per la traccia italiana, il valore trovato a orecchio era −250. *Version merge: automatic audio delay measurement against the HD audio, even across languages.*

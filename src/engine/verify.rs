@@ -162,9 +162,15 @@ pub fn line_anomaly(line: &str) -> Option<String> {
         "last message repeated",
         "--audio-",
         "--sub-",
+        "discarding stream metadata",      // ffmpeg 9: ripete le statistiche di mkvmerge, non perde nulla
+        "generating non standard yuv",     // 10 bit in pipe verso x265: normale
         "> ", // la riga del comando nel registro
     ];
     if OK.iter().any(|k| l.contains(k)) {
+        return None;
+    }
+    // sottotitoli PGS che iniziano tardi: ffmpeg non ne conosce ancora la dimensione, ma la traccia viene copiata lo stesso
+    if l.contains("could not find codec parameters") && l.contains("(subtitle") {
         return None;
     }
     const BAD: &[&str] = &[

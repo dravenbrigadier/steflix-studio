@@ -1,6 +1,6 @@
 //! Impronte video: ogni fotogramma ridotto a una piccola immagine in scala di grigi (FW × FH).
 //!
-//! L'estrazione è fatta in **una sola passata** con ffmpeg e timestamp passanti (`-vsync passthrough`, accettato da tutte le versioni di ffmpeg):
+//! L'estrazione è fatta in **una sola passata** con ffmpeg e timestamp passanti (`-fps_mode passthrough`; il vecchio -vsync non esiste più da ffmpeg 9):
 //! niente salti con `-ss` a pezzi, che con molti formati duplicano il primo fotogramma di ogni pezzo e
 //! spostano di uno la numerazione (esperienza di Latitudine Zero).
 
@@ -66,7 +66,7 @@ pub fn extract(
     let mut cmd = std::process::Command::new(ffmpeg);
     cmd.args(["-hide_banner", "-nostdin", "-loglevel", "error", "-threads", "0", "-i"])
         .arg(path)
-        .args(["-map", "0:v:0", "-an", "-sn", "-dn", "-vsync", "passthrough", "-vf", &vf, "-f", "rawvideo", "-pix_fmt", "gray", "-"])
+        .args(["-map", "0:v:0", "-an", "-sn", "-dn", "-fps_mode", "passthrough", "-vf", &vf, "-f", "rawvideo", "-pix_fmt", "gray", "-"])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());

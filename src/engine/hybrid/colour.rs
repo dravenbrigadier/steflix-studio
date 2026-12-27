@@ -29,7 +29,7 @@ pub fn grab_rgb(ffmpeg: &Path, path: &str, index: usize, fps: f64, crop: Crop, m
     let args: Vec<String> = vec![
         "-hide_banner".into(), "-nostdin".into(), "-loglevel".into(), "error".into(),
         "-ss".into(), format!("{t:.5}"), "-i".into(), path.into(),
-        "-map".into(), "0:v:0".into(), "-vsync".into(), "passthrough".into(), "-frames:v".into(), "1".into(),
+        "-map".into(), "0:v:0".into(), "-fps_mode".into(), "passthrough".into(), "-frames:v".into(), "1".into(),
         "-vf".into(), vf, "-f".into(), "rawvideo".into(), "-pix_fmt".into(), "rgb24".into(), "-".into(),
     ];
     let (out, _, _) = util::run_capture_bytes(ffmpeg, &args).ok()?;
