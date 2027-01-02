@@ -2,6 +2,13 @@
 
 🇮🇹 Le voci sono in italiano, con un riassunto in inglese. · 🇬🇧 Entries are in Italian with an English summary.
 
+## 1.2.2
+
+- **Pagella di qualità corretta quando il film cambia velocità** (es. un PAL a 25 fps riportato a 24 con VapourSynth): prima confrontava scene diverse e dava voti vicini allo zero, ora abbina i fotogrammi per numero. *Quality report fixed when the film changes speed (e.g. PAL 25 fps restored to 24): frames are now matched by number.*
+- **Pagella più precisa da MP4 a MKV a 23,976 e 24 fps**: i due contenitori arrotondano i tempi in modo diverso e alcuni fotogrammi venivano confrontati con quello accanto, abbassando il voto. Corretto anche il confronto con il deinterlacciamento a frequenza doppia. *More accurate scores for MP4 → MKV at 23.976/24 fps and for double-rate deinterlacing.*
+- Se lo script VapourSynth cambia il numero o la frequenza dei fotogrammi in modo non confrontabile, la pagella viene saltata invece di dare un voto senza senso. *The report is skipped when a VapourSynth script makes the two files impossible to compare.*
+- **Gli avvisi di VapourSynth sui plugin di vecchia generazione non sono più anomalie**: un lavoro riuscito con filtri VapourSynth risulta di nuovo "Completato", e le anomalie vere non restano più nascoste dietro 25 avvisi innocui. *Harmless VapourSynth "API3 deprecated" plugin warnings are no longer reported as anomalies.*
+
 ## 1.2.1
 
 - **Fusione versioni: corretto un errore che fermava il lavoro prima della codifica** con il messaggio "Verifica degli indici: troppo pochi campioni affidabili": il controllo dei fotogrammi della versione HD guardava quelli della guida. *Version merge: fixed a frame check that stopped the job before encoding.*

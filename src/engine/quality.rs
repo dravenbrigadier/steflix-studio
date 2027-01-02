@@ -4,6 +4,9 @@
 //! Le due sorgenti vengono lette dallo stesso istante; uno scarto di uno o due fotogrammi
 //! (tempi d'inizio diversi tra i contenitori) farebbe crollare il punteggio, quindi prima
 //! si prova un breve tratto con piccoli spostamenti e si tiene quello che combacia meglio.
+//!
+//! Se il film cambia velocità (es. PAL 25 fps riportato a 24 con VapourSynth) i fotogrammi sono gli
+//! stessi ma cadono in istanti diversi: in quel caso il confronto si fa per numero di fotogramma.
 
 use super::cmdbuild::{self, Cmd};
 use super::project::Project;
@@ -92,10 +95,40 @@ struct Ctx<'a> {
     hdr: bool,
     tin: &'static str,
     priority: &'a str,
-    fps: f64,
+    pace: Pace,
     /// istante del primo fotogramma video nell'originale e nel file finale
     src_start: f64,
     out_start: f64,
+}
+
+/// Velocità dei due file e modo di abbinare i fotogrammi.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pace {
+    /// fotogrammi al secondo reali dell'originale e del file finale
+    pub src_fps: f64,
+    pub out_fps: f64,
+    /// true = stessi fotogrammi a velocità diversa (abbinati per numero, non per istante)
+    pub per_frame: bool,
+}
+
+/// Decide come confrontare i due file. `expected` sono i fotogrammi attesi, `have` quelli del file finale;
+/// `script` = filtri VapourSynth, che possono cambiare velocità o numero dei fotogrammi.
+pub fn pace(src_fps: f64, out_fps: f64, expected: f64, have: f64, script: bool) -> Result<Pace, &'static str> {
+    let src_fps = if src_fps > 1.0 { src_fps } else { 24.0 };
+    let out_fps = if out_fps > 1.0 { out_fps } else { src_fps };
+    let same_speed = (out_fps / src_fps - 1.0).abs() < 0.0005;
+    let same_count = expected > 0.0 && (have - expected).abs() <= (expected * 0.005).max(48.0);
+    if !script {
+        // senza script la velocità non cambia; il deinterlacciamento può solo raddoppiare i fotogrammi
+        let double = (out_fps / src_fps - 2.0).abs() < 0.01;
+        return Ok(Pace { src_fps, out_fps: if double { out_fps } else { src_fps }, per_frame: false });
+    }
+    match (same_speed, same_count) {
+        (true, true) => Ok(Pace { src_fps, out_fps: src_fps, per_frame: false }),
+        (false, true) => Ok(Pace { src_fps, out_fps, per_frame: true }),
+        (true, false) => Err("lo script VapourSynth cambia il numero dei fotogrammi"),
+        (false, false) => Err("lo script VapourSynth cambia la frequenza dei fotogrammi"),
+    }
 }
 
 fn tonemap(tin: &str) -> String {
@@ -108,18 +141,29 @@ fn window(c: &Ctx, at: f64, len: f64, offset: i32, cancel: &AtomicBool) -> Resul
     // Selezione esatta del fotogramma: lettura veloce qualche secondo prima, poi `trim` sui tempi
     // reali dei fotogrammi (-copyts). Il seek per tempo di ffmpeg, con contenitori che iniziano a
     // istanti diversi (es. audio a -0,023 s, video a 0,042 s), cade a volte sul fotogramma accanto.
-    let fd = 1.0 / c.fps;
-    let n = (at / fd).round();
-    let trim_frames = (c.p.trim_start.max(0.0) / fd).round();
-    // il fotogramma n del file finale corrisponde al fotogramma n + taglio iniziale dell'originale
-    let out_t = c.out_start + (n - 0.5) * fd;
-    let src_t = c.src_start + (n + trim_frames - 0.5) * fd;
+    let Pace { src_fps, out_fps, per_frame } = c.pace;
+    let trim = c.p.trim_start.max(0.0);
     let dur = len + 0.4;
+    // il fotogramma n del file finale corrisponde al fotogramma n + taglio iniziale dell'originale
+    let (out_t, src_t, src_dur, ref_rate) = if per_frame {
+        // stessi fotogrammi a velocità diversa: conta il numero, non l'istante
+        let n = (at * out_fps).round();
+        let declared = c.p.media.as_ref().and_then(|m| m.main_video()).map(|v| v.fps).filter(|f| *f > 1.0).unwrap_or(src_fps);
+        let skip = (trim * declared).round();
+        ((n - 0.5) / out_fps, (n + skip - 0.5) / src_fps, dur * out_fps / src_fps, out_fps)
+    } else {
+        let n = (at * src_fps).round();
+        let skip = (trim * src_fps).round();
+        (n / src_fps - 0.5 / out_fps, (n + skip - 0.5) / src_fps, dur, src_fps)
+    };
+    let (out_t, src_t) = (c.out_start + out_t, c.src_start + src_t);
     // dopo il taglio i tempi vengono rinumerati in modo regolare: i due file arrotondano i tempi
-    // al millisecondo in modo diverso e il confronto accoppierebbe a volte il fotogramma accanto
-    let renum = format!("setpts=N/({:.6}*TB)", c.fps);
-    let mut refc = vec![format!("trim=start={src_t:.4}:duration={dur:.3}"), renum.clone()];
+    // al millisecondo in modo diverso e il confronto accoppierebbe a volte il fotogramma accanto.
+    // Serve anche la stessa base dei tempi: MP4 (1/12800) e MKV (1/1000) a 24 fps non danno gli stessi istanti
+    let renum = format!("settb=AVTB,setpts=N/({out_fps:.6}*TB)");
+    let mut refc = vec![format!("trim=start={src_t:.4}:duration={src_dur:.3}"), format!("settb=AVTB,setpts=N/({ref_rate:.6}*TB)")];
     refc.extend(cmdbuild::sw_filter_chain(c.p, false));
+    refc.push(renum.clone());
     refc.push(format!("scale={}:{}:flags=bicubic", c.w, c.h));
     let mut dist = vec![format!("trim=start={out_t:.4}:duration={dur:.3}"), renum.clone(), format!("scale={}:{}:flags=bicubic", c.w, c.h)];
     if offset > 0 {
@@ -143,7 +187,7 @@ fn window(c: &Ctx, at: f64, len: f64, offset: i32, cancel: &AtomicBool) -> Resul
     let pre = |t: f64| format!("{:.3}", (t - 3.0).max(0.0));
     let args: Vec<String> = vec![
         "-hide_banner".into(), "-nostdin".into(), "-copyts".into(),
-        "-ss".into(), pre(src_t), "-t".into(), format!("{:.3}", dur + 4.0), "-i".into(), c.p.source.clone(),
+        "-ss".into(), pre(src_t), "-t".into(), format!("{:.3}", src_dur + 4.0), "-i".into(), c.p.source.clone(),
         "-ss".into(), pre(out_t), "-t".into(), format!("{:.3}", dur + 4.0), "-i".into(), c.p.output.clone(),
         "-filter_complex".into(), fc, "-an".into(), "-sn".into(), "-f".into(), "null".into(), "-".into(),
     ];
@@ -190,6 +234,12 @@ pub fn run(p: &Project, settings: &Settings, cancel: &AtomicBool, progress: &dyn
     let mi = p.media.as_ref().ok_or("manca l'analisi dell'originale")?;
     let v = mi.main_video().ok_or("nessuna traccia video")?;
     let (w, h) = cmdbuild::output_dims(p);
+    // velocità reali dei due file (quella del progetto può essere stata cambiata apposta)
+    let real = |f: &str| super::media::probe(settings, f).ok().and_then(|m| m.main_video().map(|x| (x.fps, m.duration)));
+    let declared = if v.fps > 1.0 { v.fps } else { 24.0 };
+    let src_fps = real(&p.source).map(|x| x.0).unwrap_or(declared);
+    let (out_fps, out_dur) = real(&p.output).unwrap_or((src_fps, p.effective_duration()));
+    let pace = pace(src_fps, out_fps, p.effective_duration() * declared, out_dur * out_fps, p.filters.vs_enabled).map_err(|r| format!("non disponibile ({r})"))?;
     let c = Ctx {
         ffmpeg: tools::require(settings, "ffmpeg")?.display().to_string(),
         p,
@@ -199,11 +249,12 @@ pub fn run(p: &Project, settings: &Settings, cancel: &AtomicBool, progress: &dyn
         hdr: v.hdr.is_hdr && !p.filters.tonemap,
         tin: if v.hdr.format == "HLG" { "arib-std-b67" } else { "smpte2084" },
         priority: &settings.priority,
-        fps: if v.fps > 1.0 { v.fps } else { 24.0 },
+        pace,
         src_start: video_start(settings, &p.source),
         out_start: video_start(settings, &p.output),
     };
-    let dur = p.effective_duration();
+    // istanti riferiti al file finale: se la velocità cambia, cambia anche la durata
+    let dur = if pace.per_frame { p.effective_duration() * declared / pace.out_fps } else { p.effective_duration() };
     let n = 6usize;
     let len = 8.0;
     let times = sample_times(dur, n, len);
@@ -248,4 +299,32 @@ pub fn run(p: &Project, settings: &Settings, cancel: &AtomicBool, progress: &dyn
 pub fn fmt_t(s: f64) -> String {
     let s = s.max(0.0) as u64;
     format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pace;
+
+    #[test]
+    fn abbinamento_dei_fotogrammi() {
+        // caso normale
+        let p = pace(23.976, 23.976, 125000.0, 125010.0, false).unwrap();
+        assert!(!p.per_frame);
+        // PAL 25 fps riportato a 24: stessi fotogrammi
+        let p = pace(25.0, 24.0, 125545.0, 125546.0, true).unwrap();
+        assert!(p.per_frame && p.src_fps == 25.0 && p.out_fps == 24.0);
+        // 24 → 23.976: stessi fotogrammi
+        assert!(pace(24.0, 24000.0 / 1001.0, 125545.0, 125545.0, true).unwrap().per_frame);
+        // IVTC (29,97 → 23,976) e frequenza doppia da script: non confrontabili
+        assert!(pace(29.97, 23.976, 150000.0, 120000.0, true).is_err());
+        assert!(pace(25.0, 50.0, 125000.0, 250000.0, true).is_err());
+        // lo script allunga il filmato
+        assert!(pace(24.0, 24.0, 1199.0, 3597.0, true).is_err());
+        // senza script piccole differenze dichiarate dai contenitori non contano
+        let p = pace(23.9, 23.976, 125000.0, 125010.0, false).unwrap();
+        assert!(!p.per_frame && p.out_fps == 23.9);
+        // deinterlacciamento a frequenza doppia senza script: confronto per istante
+        let p = pace(25.0, 50.0, 125000.0, 250000.0, false).unwrap();
+        assert!(!p.per_frame && p.out_fps == 50.0);
+    }
 }

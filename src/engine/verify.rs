@@ -164,6 +164,7 @@ pub fn line_anomaly(line: &str) -> Option<String> {
         "--sub-",
         "discarding stream metadata",      // ffmpeg 9: ripete le statistiche di mkvmerge, non perde nulla
         "generating non standard yuv",     // 10 bit in pipe verso x265: normale
+        "is using api3 which is deprecated", // VapourSynth: plugin di vecchia generazione, ma funzionante
         "> ", // la riga del comando nel registro
     ];
     if OK.iter().any(|k| l.contains(k)) {
@@ -236,4 +237,18 @@ pub fn compare_mux(m: &super::mux::MuxJob, out: &MediaInfo) -> Vec<String> {
         a.push(format!("Il file finale dura {} invece di circa {}.", hms(out.duration), hms(exp)));
     }
     a
+}
+
+#[cfg(test)]
+mod tests {
+    use super::line_anomaly;
+
+    #[test]
+    fn avvisi_innocui_dei_plugin_vapoursynth() {
+        assert_eq!(line_anomaly(r"Warning: Plugin C:\Steflix Studio\tools\VSPlugins\Curve\Curve.dll is using API3 which is deprecated and will be removed shortly."), None);
+        // gli altri avvisi ed errori di VapourSynth restano segnalati
+        assert!(line_anomaly("Warning: clip has unknown length").is_some());
+        assert!(line_anomaly("Error: Failed to retrieve frame 120 with error: out of memory").is_some());
+        assert!(line_anomaly(r"Failed to load C:\VSPlugins\BM3DCUDA\bm3dcuda.dll").is_some());
+    }
 }

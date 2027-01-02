@@ -831,6 +831,7 @@ impl Queue {
                         }
                         // il file è già completo: un'interruzione o un errore qui non rovinano il lavoro
                         Err(_) if self.cancel.load(Ordering::SeqCst) => self.log(id, &logf, "Pagella interrotta."),
+                        Err(e) if e.starts_with("non disponibile") => self.log(id, &logf, &format!("Saltata: {e}.")),
                         Err(e) => self.log(id, &logf, &format!("Pagella non riuscita: {e}")),
                     }
                 }
